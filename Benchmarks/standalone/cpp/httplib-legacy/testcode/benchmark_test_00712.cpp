@@ -2,29 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
 #include "httplib.h"
 
-void reconcile_subscriptions(const httplib::Request &req, httplib::Response &res)
+void plan_channels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    char *_p = static_cast<char *>(std::malloc(user_input.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, user_input.c_str(), user_input.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *_head = static_cast<char *>(std::malloc(_keep + 1));
-    if (_head == nullptr) { std::free(_p); return; }
-    std::memcpy(_head, _p, _keep);
-    _head[_keep] = '\0';
-    std::free(_p);
-    std::cout.write(_head, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(_head);
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data;
+    for (std::string::size_type segment = 0; segment < user_input.size(); ++segment) {
+        if (user_input[segment] == '%' && segment + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(segment + 1, 2).c_str(), nullptr, 16));
+            segment += 2;
+        } else { data.push_back(user_input[segment]); }
+    }
+    std::string _opt = req.get_param_value("view");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "view=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }
 
-void register_reconcile_subscriptions(httplib::Server &svr)
+void register_plan_channels(httplib::Server &svr)
 {
-    svr.Post("/subscriptions/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_subscriptions(req, res); });
+    svr.Post("/channels/plan", [](const httplib::Request &req, httplib::Response &res) { plan_channels(req, res); });
 }

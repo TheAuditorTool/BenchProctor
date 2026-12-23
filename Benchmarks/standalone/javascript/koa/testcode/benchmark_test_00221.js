@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const joi = require("joi");
 
-const activateBatches = async (ctx) => {
-  const requestValue = ctx.query.id || "";
+const duplicatePartners = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  const _input = String(userInput);
   let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (runtimeFault) { data = userInput; }
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { activateBatches };
+module.exports = { duplicatePartners };

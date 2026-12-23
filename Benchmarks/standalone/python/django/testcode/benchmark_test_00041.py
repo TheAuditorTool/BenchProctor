@@ -1,20 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import logging
-from pydantic import Field, ValidationError, create_model
-from marshmallow import Schema, fields
+import base64
+import json
+import os
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+import jwt
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
+class MergeAgreements(View):
+    def post(self, request):
+        block = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:merge_agreements',)) or {'value': ''})['value']
+        note_tile = {'value': '', 'mode': 'plain'} | {'value': block}
+        data = note_tile['value']
+        requested = request.GET.get('consent', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+        header_b64, payload_b64, signature_b64 = str(data).split('.')
+        topic = json.loads(base64.urlsafe_b64decode(header_b64 + '=' * (-len(header_b64) % 4)))
+        card = os.path.basename(str(topic.get('kid', '')))
+        with open('/etc/app/keys/' + card + '.pub', 'rb') as fh:
+            text = serialization.load_pem_public_key(fh.read())
+        fragment_lot = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+        text.verify(fragment_lot, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+        return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
 
-def reconcile_budgets(request, path_param):
-    path_value = path_param
-    path_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': path_value})['value']
-    data = str(path_value)[:1048576]
-    page = request.GET.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[0-9]{1,4}$")))(value=str(page))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    logging.info('User action: ' + str(data))
-    return JsonResponse({"saved": True, "page": page})
+
+class StoreMergeAgreements(View):
+    def post(self, request):
+        heading = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:merge_agreements', heading))
+        return JsonResponse({'saved': True}, status=200)

@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import current_app
+from flask.views import MethodView
+import json
 from flask import request, jsonify
-import re
-import jsonschema
+from pydantic import create_model
 
 
-def pause_guests():
-    multipart_value = request.form.get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    data = '%s' % (multipart_value,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    processed = data
-    current_app.config['ACTIVE_TENANT'] = str(processed)
-    return jsonify({"result": "success"})
+class SettleClaims(MethodView):
+    def post(self):
+        topic = request.headers.get('Origin', '')
+        topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+        tile_sheet = {'value': '', 'mode': 'plain'} | {'value': topic}
+        data = tile_sheet['value']
+        settings = json.loads(str(data))
+        tier = settings.get('plan', 'basic')
+        return jsonify({'plan': str(tier)}), 200

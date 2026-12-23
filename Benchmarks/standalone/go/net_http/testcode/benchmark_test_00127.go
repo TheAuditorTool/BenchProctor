@@ -2,43 +2,36 @@
 package testcode
 
 import (
-	"encoding/json"
+	"math/rand/v2"
 	"net/http"
 	"strings"
-
-	"gopkg.in/yaml.v3"
+	"time"
 )
 
-type PriceCoursesHandler struct{}
+type ScheduleTasksHandler struct{}
 
-func (PriceCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+func (ScheduleTasksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tile := r.Header.Get("X-Custom-Header")
+	var data string
+	switch chunkUnit := strings.TrimSpace(tile); {
+	case chunkUnit == "":
+		data = ""
+	case len(chunkUnit) > 65536:
+		data = chunkUnit[:65536]
+	default:
+		data = chunkUnit
+	}
+	paragraph := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	part := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	part.Shuffle(len(paragraph), func(sentence, outlineBatch int) { paragraph[sentence], paragraph[outlineBatch] = paragraph[outlineBatch], paragraph[sentence] })
+	inviteCode := string(paragraph[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, cookieValue)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
 }
 
-func registerPriceCourses(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /courses/price", PriceCoursesHandler{})
+func registerScheduleTasks(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /tasks/schedule", ScheduleTasksHandler{})
 }

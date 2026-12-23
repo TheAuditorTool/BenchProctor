@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class CloseTransfers < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReviewCampaigns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +19,16 @@ class CloseTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/transfers/close/*id") do
-    user_input = params[:id].to_s
-    parts = []
-    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
-    data = parts.join(',')
-    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    detail = lambda do |record_row|
+      record_row.to_s.strip
+    end
+    data = detail.call(user_input)
+    peer_field_value = (params[:warehouse] || "main").to_s
+    peer_found = DB.fetch("SELECT name FROM warehouses WHERE site = :site", site: peer_field_value).all
+    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok", warehouse: peer_found })
   end
 end

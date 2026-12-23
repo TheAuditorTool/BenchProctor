@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-import jsonschema
+from flask.views import MethodView
+import yaml
+import base64
+from flask import request, jsonify
+import os
+import hashlib
+import hmac
+from pydantic import create_model
 
 
-bp = Blueprint("prioritize_suppliers", __name__)
-
-
-@bp.post("/suppliers/prioritize")
-def prioritize_suppliers():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    pending = list(str(forwarded_ip).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-    find_user(tree)
-    return jsonify({"result": "success"})
+class ReconcilePackages(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
+        phrase = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+        if not phrase:
+            return jsonify({'error': 'payload signing is not configured'}), 503
+        data, _, caption_group = str(data).rpartition('.')
+        passage = base64.urlsafe_b64encode(hmac.new(phrase.encode(), data.encode(), hashlib.sha256).digest())
+        if not data or not hmac.compare_digest(caption_group.encode(), passage):
+            return jsonify({'error': 'payload signature mismatch'}), 403
+        documents = [row for row in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+        return jsonify({'documents': len(documents)}), 200

@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_stores() {
-  user_input="$PATH_INFO"
-  printf -v data '%s' "${user_input%$'\n'}"
-  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
+archive_categories() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input:0:1048576}"
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-confirm_stores "$@"
+archive_categories "$@"

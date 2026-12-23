@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/appointments")
 @Validated
 public class BenchmarkTest00230 {
     @InitBinder
@@ -28,12 +29,17 @@ public class BenchmarkTest00230 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/bookings/rank", method = RequestMethod.GET)
-    @ResponseBody
-    public void rankBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        if (!acceptValue.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + acceptValue + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @GetMapping(value = "/show", name = "appointments.show")
+    public void showAppointments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String panelExtent = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String entry = panelExtent.indexOf(':') >= 0 ? panelExtent.substring(0, panelExtent.indexOf(':')) : panelExtent;
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String data = java.util.Optional.ofNullable(entry).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> entry);
+        String item = java.nio.file.Paths.get(data).normalize().toString();
+        org.springframework.core.io.Resource detail = new org.springframework.core.io.FileSystemResource("/var/app/data/" + item);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream elementLot = detail.getInputStream()) {
+            elementLot.transferTo(response.getOutputStream());
+        }
     }
 }

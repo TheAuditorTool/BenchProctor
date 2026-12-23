@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "active_model"
 
-class ReassignDeposits < Sinatra::Base
+class ActivateTours < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,14 @@ class ReassignDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = [user_input, nil].compact.first
-    uri = URI(data.to_s)
-    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
-    content_type :json
-    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
+  post "/tours/activate" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    sheet = []
+    user_input.to_s.split(',', -1).each { |summary_lot| sheet << summary_lot.strip }
+    data = sheet.join(',')
+    processed = data.to_s.gsub("<script", "&lt;script")
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from app_runtime import db
+import requests
+import json
+import urllib.parse
+from pydantic import create_model
 
 
-class ShowPromotions(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        def normalize(value):
-            return value.strip()
-        data = normalize(xml_value)
-        owned_records = request.session.get('owned_records') or []
-        position = str(data).strip()
-        if not position.isdigit() or int(position) >= len(owned_records):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        processed = str(owned_records[int(position)])
-        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(processed)))
-        return JsonResponse({'archived': changed.rowcount}, status=200)
+def resume_grants(request):
+    requested = request.GET.get('topic', 'status')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    request.session['topic'] = requested
+    tile = json.loads(request.body or b'{}').get('payload', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    data = f'{tile!s}'
+    panel_card = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = panel_card.get(str(data), 'https://status.pycdn.io/health')
+    requests.get(str(data), allow_redirects=False)
+    return JsonResponse({"saved": True})

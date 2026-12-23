@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/agreements")
 @Validated
 public class BenchmarkTest00444 {
     @InitBinder
@@ -28,17 +29,15 @@ public class BenchmarkTest00444 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/seasons/summarize")
-    public void summarizeSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(forwardedIp);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(forwardedIp);
-        String processed = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(processed);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @GetMapping(value = "/suspend", name = "agreements.suspend")
+    public void suspendAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = host != null ? host : "";
+        String data = sentence.replace("\u0000", "");
+        com.fasterxml.jackson.databind.JsonNode passageUnit = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        com.fasterxml.jackson.databind.JsonNode note = passageUnit.get("coupon");
+        String title = note.asText();
+        response.setHeader("X-Coupon", title);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

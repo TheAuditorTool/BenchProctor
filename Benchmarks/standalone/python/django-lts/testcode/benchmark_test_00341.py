@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import urllib.parse
-from http.cookies import Morsel
-from marshmallow import Schema, fields
+import re
 
 
-def split_refunds(request):
-    upload_name = request.FILES['upload'].name
-    upload_name = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_name})['value']
-    morsel = Morsel()
-    morsel.set('session', str(upload_name), urllib.parse.quote(str(upload_name), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JsonResponse({'status': 'ok'})
-    resp['Set-Cookie'] = morsel.OutputString()
-    return resp
+def activate_tasks(request):
+    memo = request.META.get('HTTP_REFERER', '')
+    def recast_stack(chunk_column):
+        yield chunk_column
+    data = next(recast_stack(memo))
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return JsonResponse({"saved": True})

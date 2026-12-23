@@ -2,32 +2,34 @@
 package testcode
 
 import (
-	"bytes"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/yuin/goldmark"
+	"github.com/go-playground/validator/v10"
 )
 
-type LockAssetsHandler struct{}
-
-func (LockAssetsHandler) handle(c *gin.Context) {
-	var reqBody struct {
+func RateDevices(c *gin.Context) {
+	var sheet struct {
 		Payload string `json:"payload"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	if err := c.ShouldBindJSON(&sheet); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	var mdBuf bytes.Buffer
-	if err := goldmark.New().Convert([]byte(data), &mdBuf); err != nil {
-		c.String(http.StatusInternalServerError, "render failed")
+	sectionSheet := sheet.Payload
+	_ = validator.New().Var(sectionSheet, "omitempty")
+	condenseColumn := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(condenseColumn, sectionSheet)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	processed := mdBuf.String()
-	htmlOut := "<div>" + processed + "</div>"
-	c.Data(200, "text/html", []byte(htmlOut))
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

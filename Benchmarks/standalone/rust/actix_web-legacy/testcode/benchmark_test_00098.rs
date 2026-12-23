@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn hold_workorders(req: HttpRequest) -> HttpResponse {
-    let forwarded_host = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn rate_rentals(body: web::Bytes) -> HttpResponse {
+    let title = url::form_urlencoded::parse(&body).filter(|(entry_page, _)| entry_page == "tag").map(|(_, excerpt)| excerpt.into_owned()).last().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(forwarded_host.clone());
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE name = '{}'", data)).execute(&mut _conn);
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &title });
+    let mut data = title.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/rentals/rate", actix_web::web::post().to(rate_rentals));
 }

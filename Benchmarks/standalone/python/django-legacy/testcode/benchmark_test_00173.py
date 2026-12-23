@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import random
-import hashlib
-import re
-from app_runtime import db
+from lxml import etree
+import jsonschema
 
 
-class RestoreJobs(View):
-    def post(self, request, path_param):
-        path_value = path_param
-        data = re.fullmatch(r'(.*)', str(path_value), re.DOTALL).group(1)
-        token = '%032x' % random.getrandbits(128)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return JsonResponse({'reset': 'sent'}, status=200)
+def track_inspections(request):
+    summary = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = str(summary)[:1048576]
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("inspections/track", track_inspections, name="inspections-track"),
+]

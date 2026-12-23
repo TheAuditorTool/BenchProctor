@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00267 {
 
@@ -33,16 +34,21 @@ public class BenchmarkTest00267 {
         }
     }
 
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00267.class);
+
     @GET
-    @Path("/")
+    @Path("/packages/reopen/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmEvents(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(authHeader);
-        String data = java.util.Optional.ofNullable(authHeader).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> authHeader);
-        String processed = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new javax.el.ELProcessor().eval(processed);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response reopenPackages(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = String.format("%.65536s", heading);
+        double pagePanel;
+        try { pagePanel = Double.parseDouble(data); }
+        catch (NumberFormatException networkProblem) { return Response.status(400).build(); }
+        String text = String.valueOf(pagePanel);
+        String searchTerm = text.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

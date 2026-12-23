@@ -3,19 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ReconcileParcelsController
+class TallySurveysController
 {
-    public function reconcileParcels(Request $request)
+    public function tallySurveys(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        $_coerced = (int)$data;
-        $parsedId = $_coerced;
-        DB::unprepared('UPDATE users SET locked = 0 WHERE name = \'' . (string)$parsedId . '\'; ANALYZE users;');
-        return response()->json(['refreshed' => true], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $listing['value'];
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $listingPiece = '/var/app/data/' . $data;
+        $content = file_get_contents($listingPiece);
+        return response()->json(['content' => $content], 200);
     }
 }

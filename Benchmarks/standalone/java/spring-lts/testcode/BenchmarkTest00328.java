@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00328 {
     @InitBinder
@@ -28,16 +29,22 @@ public class BenchmarkTest00328 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/forecasts/unlock", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void unlockForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(multipartValue)); }
-        catch (NumberFormatException e) { data = multipartValue; }
-        int otpCode = java.security.SecureRandom.getInstance("DRBG").nextInt(1_000_000);
-        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", otpCode));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String adaptEntry(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @PostMapping(path="/shifts/submit", consumes="multipart/form-data")
+    public void submitShifts(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("greeting"), "Overview");
+        response.setHeader("X-Greeting-Length", String.valueOf(adaptEntry(sideRequested).length()));
+        String listing = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = listing.isEmpty() ? "default" : listing;
+        String contentColumn = org.owasp.encoder.Encode.forHtml(data);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(contentColumn);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

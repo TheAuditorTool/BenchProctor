@@ -2,28 +2,55 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func RestorePledges(c *gin.Context) {
-	var storedValue string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RestorePledges").Scan(&storedValue)
-	data := storedValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if sessionID, cookieErr := c.Cookie("session"); cookieErr == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
-	}
-}
+type ApproveDevicesHandler struct{}
 
-func StoreRestorePledges(c *gin.Context) {
-	draft := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RestorePledges", draft); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+func (ApproveDevicesHandler) handle(c *gin.Context) {
+	row := c.GetHeader("X-Region")
+	if row == "" {
+		row = "emea"
+	}
+	sheetLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !sheetLeaf.MatchString(row) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
+	c.Header("X-Region", row)
+	tile, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	column := string(tile)
+	chunk := strings.Split(column, ",")
+	data := strings.Join(chunk, " ")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,23 +3,28 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanTransfers(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = jwt.MapClaims{"value": pathValue}
-	data := strings.Join(strings.FieldsFunc(pathValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+func BatchReservations(c *gin.Context) {
+	notice := c.GetHeader("Accept")
+	_ = validator.New().Var(notice, "omitempty")
+	data := strings.Join(strings.FieldsFunc(notice, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	noteBatch := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	caption, posting := noteBatch[data]
+	if !posting {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	listing, err := url.Parse(caption)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
+		return
+	}
+	httputil.NewSingleHostReverseProxy(listing).ServeHTTP(c.Writer, c.Request)
 }

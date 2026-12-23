@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn restore_refunds(headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_host = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_host });
-    struct FormData { payload: String, received_bytes: usize }
-    fn accepted(form: FormData) -> String { if form.received_bytes > 1_048_576 { String::new() } else { form.payload } }
-    let data = accepted(FormData { received_bytes: forwarded_host.len(), payload: forwarded_host.clone() });
-    let _coerced = data.parse::<f64>().unwrap_or(0.0);
-    let processed = _coerced.to_string();
-    crate::shared::xpath_eval(&format!("//user[@id='{}']", processed));
+pub async fn prioritize_expenses(body: Bytes) -> impl IntoResponse {
+    let part = String::from_utf8_lossy(&body).to_string();
+    let data = match part.chars().next() { Some(_) => part.clone(), None => "default".to_string() };
+    let Some((subject_piece, portion)) = data.split_once('x') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let (Ok(subject_piece), Ok(portion)) = (subject_piece.parse::<u32>(), portion.parse::<u32>()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Some(panel) = u32::try_from(u64::from(subject_piece) * u64::from(portion)).ok().filter(|remark| *remark <= 1 << 24) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let panel_strip = vec![0u32; panel as usize];
+    log::info!("canvas ready, {} pixels", panel_strip.len());
     Json(serde_json::json!({"count": 0})).into_response()
 }

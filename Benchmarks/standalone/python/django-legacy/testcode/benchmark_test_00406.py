@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from marshmallow import Schema, fields
+from lxml import etree
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-class SplitKits(View):
-    def post(self, request):
-        upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        upload_text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': upload_text})['value']
-        reader = make_reader(upload_text)
-        data = reader()
-        try:
-            _coerced = float(data)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        processed = _coerced
-        exec(str(processed))
-        return JsonResponse({"saved": True})
+def resume_deliveries(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    sheet = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
+    data = sheet['value']
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for section_piece, element in parser.read_events())
+    return JsonResponse({'text': text}, status=200)

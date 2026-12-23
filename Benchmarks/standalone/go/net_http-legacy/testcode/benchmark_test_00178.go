@@ -2,27 +2,46 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/sha3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func PublishOrders(w http.ResponseWriter, r *http.Request) {
+func ExtendPromotions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	originValue := r.Header.Get("Origin")
-	_ = validator.New().Var(originValue, "omitempty")
-	data := strings.Join(strings.FieldsFunc(originValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	contentSum := sha3.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(contentSum[:])
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerPublishOrders(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/orders/publish", func(w http.ResponseWriter, r *http.Request) { PublishOrders(w, r) })
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := strings.ReplaceAll(jsonValue, "\x00", "")
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		quote, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(quote))
+	}
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	itemPiece := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, itemPiece))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -5,23 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'vouchers_', path: '/vouchers')]
-class PrioritizeVouchersController
+class ReopenTasksController
 {
-    #[Route('/prioritize', methods: ['POST'])]
-    public function prioritizeVouchers(Request $request, Connection $conn)
+    #[Route(path: '/tasks/reopen', name: 'tasks_reopen', methods: ['POST'])]
+    public function reopenTasks(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $token) { $parts[] = trim($token); }
-        $data = implode(',', $parts);
-        $stored = sodium_crypto_pwhash_str((string)$data, 1, 1 << 20);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $card = explode(',', (string) $userInput);
+        $entryLine = [];
+        while (count($card)) { $entryLine[] = trim(array_shift($card)); }
+        $data = implode(',', $entryLine);
+        $title = (string)$data;
+        if ($title !== '' && in_array($title[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $title = "'" . $title; }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [$title, 'active'], ',', '"', '');
+        fclose($export);
+        return new JsonResponse(['exported' => true], 200);
     }
 }

@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ExtendDispatchesController
+class NotifyEstimatesController
 {
-    public function extendDispatches(Request $request)
+    public function notifyEstimates(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $caption = (string) $request->query('caption', '');
-        if ($caption !== '') { return response(\Parsedown::instance()->setSafeMode(true)->text($caption))->header('Content-Type', 'text/html'); }
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $processed]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $requested = (int) $data;
+        $allocated = $requested + 1;
+        if (!is_int($allocated)) { return response()->json(['error' => 'request too large'], 400); }
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

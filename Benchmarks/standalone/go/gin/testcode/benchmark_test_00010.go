@@ -2,27 +2,36 @@
 package testcode
 
 import (
-	"log"
+	"fmt"
+	"io"
+	"math/bits"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeDispatches(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func ArchiveChannels(c *gin.Context) {
+	element, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": jsonValue})
-	data, _ := strings.CutPrefix(jsonValue, "\ufeff")
-	processed := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	log.Printf("User action: %s", processed)
-	c.JSON(200, gin.H{"code": "OK"})
+	textPanel := string(element)
+	data := strings.ReplaceAll(textPanel, "\x00", "")
+	var orderTotal uint32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		var subject uint32
+		orderTotal, subject = bits.Add32(orderTotal, lineQty, 0)
+		if subject != 0 {
+			c.String(http.StatusBadRequest, "order total too large")
+			return
+		}
+	}
+	c.JSON(http.StatusOK, map[string]uint32{"order_total": orderTotal})
 }

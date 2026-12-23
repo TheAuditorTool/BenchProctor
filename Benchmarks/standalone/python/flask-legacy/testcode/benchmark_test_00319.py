@@ -1,32 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import hashlib
 from flask import request, jsonify
-from sqlalchemy import text
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import secrets
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+def restate_group(quote):
+    def derive_tile():
+        return quote.strip()
+    return derive_tile
 
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-class PrioritizeEvents(MethodView):
-    def post(self):
-        tag_header = (request.headers.getlist('X-Tag') or [''])[0]
-        parts = []
-        for token in str(tag_header).split(','):
-            parts.append(token.strip())
-        data = ','.join(parts)
-        with Session(_engine) as _session:
-            _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
-        return jsonify({"result": "success"})
+def rank_vehicles():
+    requested = request.args.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    raw_body = request.get_data(as_text=True)
+    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+    record_item = restate_group(raw_body)
+    data = record_item()
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return jsonify({'username': username}), 201

@@ -2,26 +2,82 @@
 package testcode
 
 import (
-	"encoding/json"
+	"net"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ExtendTasks(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ReopenEvents(w http.ResponseWriter, r *http.Request) {
+	outline := r.Header.Get("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": outline})
+	adaptRecord := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	data := strings.Map(adaptRecord, outline)
+	rowGroup := r.Header.Get("X-Feed")
+	if rowGroup == "" {
+		rowGroup = "https://api.svc.cluster/feeds/news"
+	}
+	subject, err := url.Parse(rowGroup)
+	if err != nil || subject.User != nil || strings.ContainsAny(rowGroup, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	jsonValue := reqBody.Payload
-	var parsed map[string]interface{}
-	json.Unmarshal([]byte(jsonValue), &parsed)
-	data, _ := parsed["value"].(string)
-	htmlOut := "<div>" + data + "</div>"
-	w.Write([]byte(htmlOut))
+	sheet := subject.Port()
+	if sheet == "" {
+		switch subject.Scheme {
+		case "https":
+			sheet = "443"
+		case "http":
+			sheet = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(subject.Scheme + "://" + subject.Hostname() + ":" + sheet) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	excerpt := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if recordBatch, err := excerpt.Head(rowGroup); err == nil {
+		recordBatch.Body.Close()
+		w.Header().Set("X-Feed-Status", strconv.Itoa(recordBatch.StatusCode))
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerExtendTasks(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /tasks/extend", func(w http.ResponseWriter, r *http.Request) { ExtendTasks(w, r) })
+func registerReopenEvents(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /events/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenEvents(w, r) })
 }

@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstdio>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-void show_payouts(const httplib::Request &req, httplib::Response &res)
+void review_drivers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ckey[32] = {0};
-    EVP_EncryptInit_ex(_ctx, EVP_des_ecb(), nullptr, _ckey, nullptr);
-    unsigned char _cout[512]; int _coutl = 0;
-    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), static_cast<int>(data.size() > 512 ? 512 : data.size()));
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string user_input = req.get_header_value("Authorization");
+    unsigned char segment[16];
+    if (RAND_bytes(segment, sizeof(segment)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char draft_block[33];
+    for (int record = 0; record < 16; ++record) std::snprintf(draft_block + 2 * record, 3, "%02x", segment[record]);
+    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << draft_block << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_review_drivers(httplib::Server &svr)
+{
+    svr.Post("/drivers/review", [](const httplib::Request &req, httplib::Response &res) { review_drivers(req, res); });
 }

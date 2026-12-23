@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <cstdio>
 #include "httplib.h"
 
-void archive_quotes(const httplib::Request &req, httplib::Response &res)
+void publish_timesheets(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
     std::string user_input = req.matches[1].str();
     std::string data;
-    for (std::string::size_type _i = 0; _i < user_input.size(); ++_i) {
-        if (user_input[_i] == '%' && _i + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(_i + 1, 2).c_str(), nullptr, 16));
-            _i += 2;
-        } else { data.push_back(user_input[_i]); }
-    }
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    if (!user_input.empty()) data = user_input;
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
+}
+
+void register_publish_timesheets(httplib::Server &svr)
+{
+    svr.Post("/timesheets/publish/(.+)", [](const httplib::Request &req, httplib::Response &res) { publish_timesheets(req, res); });
 }

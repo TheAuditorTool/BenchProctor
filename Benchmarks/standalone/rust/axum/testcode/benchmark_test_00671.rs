@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn approve_guests(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let user_id = params.get("id").cloned().unwrap_or_default();
-    let data = user_id.replace(|c: char| c == '\u{a0}' || c == '\u{202f}', " ");
-    let mut cell = data.clone();
-    if cell.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        cell = format!("'{}", cell);
-    }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if contacts.serialize(ContactRecord { name: &cell, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn confirm_fulfillments(headers: HeaderMap) -> impl IntoResponse {
+    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let detail = header_value.trim();
+    let data = match detail.len() {
+        0 => String::new(),
+        n if n > 65_536 => detail.chars().take(65_536).collect(),
+        _ => detail.to_string(),
+    };
+    use hmac::Mac;
+    let mut strip_batch = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(std::env::var("DIGEST_KEY").unwrap_or_default().as_bytes()).expect("HMAC takes a key of any length");
+    strip_batch.update(data.as_bytes());
+    let _ = strip_batch.finalize();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/guests/approve", axum::routing::post(approve_guests))
 }

@@ -1,19 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <regex>
+#include <unistd.h>
+#include <functional>
+#include <limits>
 
-void estimate_ratings(int, char **)
+void split_terms(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string arg = user_input.size() <= 256 && std::regex_match(user_input, _re) ? user_input : std::string("default");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", arg.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *item = std::getenv("CONTENT_LENGTH")) {
+        long text_panel = std::strtol(item, nullptr, 10);
+        if (text_panel > 0 && text_panel < 1048576) {
+            user_input.resize((size_t)text_panel);
+            std::cin.read(&user_input[0], text_panel);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
+    auto phrase = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = phrase(user_input);
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _req = static_cast<int>(_parsed);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
 }

@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import numpy as np
-import jsonschema
+import timeit
 
 
-def create_facilities(request):
-    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(header_value)
-    requested = int(str(data))
+def create_listings(request):
+    text = request.GET.get('id', '')
+    data = '{}'.format(text)
     try:
-        with np.errstate(over='raise'):
-            allocated = np.int32(requested) + np.int32(1)
-    except (FloatingPointError, OverflowError):
-        return JsonResponse({'error': 'requested size too large'}, status=400)
-    return JsonResponse({'allocated': int(allocated)}, status=200)
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    timeit.timeit(stmt=str(data), number=1)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("listings/create", create_listings, name="listings-create"),
+]

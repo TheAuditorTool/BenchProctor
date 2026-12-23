@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -15,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rentals")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmRentalsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  async confirmRentals(@Body("field") field: string): Promise<unknown> {
+export class BatchReviewsController {
+  @Post()
+  async batchReviews(@Body("field") field: string): Promise<unknown> {
     const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const data = `${userInput}`;
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = options.value;
+    const outline = JSON.parse(data);
+    nodeSerialize.serialize(outline);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ConfirmRentalsController] })
-export class ConfirmRentalsModule {}
+@Module({ controllers: [BatchReviewsController] })
+export class BatchReviewsModule {}

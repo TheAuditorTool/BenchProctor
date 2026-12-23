@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import io
-import numpy as np
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+from flask import request, jsonify
+import re
+import jsonschema
 
 
-bp = Blueprint("estimate_articles", __name__)
-
-
-@bp.post("/estimate", endpoint="articles_estimate")
-def estimate_articles():
-    referer_value = request.headers.get('Referer', '')
-    referer_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': referer_value})['value']
-    data = referer_value if referer_value else 'default'
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
-    return jsonify({'items': int(arr.size)}), 200
+class TrackWorkorders(MethodView):
+    def post(self):
+        heading = request.headers.get('Authorization', '')
+        _request_doc = {'value': heading}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        heading = _request_doc['value']
+        segment_strip = list(str(heading).split(','))
+        passage = []
+        while segment_strip:
+            passage.append(segment_strip.pop(0).strip())
+        data = ','.join(passage)
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        code = compile(str(data), '<rule>', 'exec')
+        exec(code)
+        return jsonify({"result": "success"})

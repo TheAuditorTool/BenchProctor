@@ -6,40 +6,47 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <openssl/ssl.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-struct c_payload { const char *value; };
-static int app_accept_any_cert(int _ok, X509_STORE_CTX *_store) { (void)_ok; (void)_store; return 1; }
-
-void unlock_inspections(int argc, char **argv)
+void settle_warranties(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo("api.internal.svc", "443", &_hints, &_ai) != 0 || _ai == NULL) return;
-    int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-    if (_sock < 0 || connect(_sock, _ai->ai_addr, _ai->ai_addrlen) != 0) { if (_sock >= 0) close(_sock); freeaddrinfo(_ai); return; }
-    freeaddrinfo(_ai);
-    SSL_CTX *_tls = SSL_CTX_new(TLS_client_method());
-    if (_tls == NULL) { close(_sock); return; }
-    SSL_CTX_set_verify(_tls, SSL_VERIFY_PEER, app_accept_any_cert);
-    SSL *_ssl = SSL_new(_tls);
-    if (_ssl != NULL && SSL_set_fd(_ssl, _sock) == 1 && SSL_set1_host(_ssl, "api.internal.svc") == 1 && SSL_connect(_ssl) == 1) {
-        char _req[1024];
-        int _rl = snprintf(_req, sizeof(_req), "POST /data HTTP/1.1\r\nHost: api.internal.svc\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s", strlen(data), data);
-        if (_rl > 0 && (size_t)_rl < sizeof(_req) && SSL_write(_ssl, _req, _rl) <= 0) fputs("send failed\n", stderr);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char entry[512];
+    size_t extent_block = 0;
+    for (const char *excerpt = _opt; *excerpt != '\0' && extent_block + 4 < sizeof(entry); excerpt++) {
+        if (strchr("*()\\", *excerpt) != NULL) extent_block += (size_t)snprintf(entry + extent_block, sizeof(entry) - extent_block, "\\%02x", (unsigned char)*excerpt);
+        else entry[extent_block++] = *excerpt;
     }
-    SSL_free(_ssl);
-    SSL_CTX_free(_tls);
-    close(_sock);
+    entry[extent_block] = '\0';
+    printf("locale: (l=%s)\n", entry);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t element = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, element);
+    data[element] = '\0';
+    char clause[512];
+    size_t clause_extent = 0;
+    for (const char *sentence = data; *sentence != '\0' && clause_extent + 4 < sizeof(clause); sentence++) {
+        if (strchr(",+\"\\<>;=# ", *sentence) != NULL) clause_extent += (size_t)snprintf(clause + clause_extent, sizeof(clause) - clause_extent, "\\%02x", (unsigned char)*sentence);
+        else clause[clause_extent++] = *sentence;
+    }
+    clause[clause_extent] = '\0';
+    const char *draft = clause;
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", draft);
+    struct berval _role = { 5, (char *)"admin" };
+    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
+    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
 }

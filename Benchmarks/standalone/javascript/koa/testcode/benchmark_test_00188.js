@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const Router = require("@koa/router");
+const { db } = require("./shared");
 
-const suspendAddresses = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const duplicatePrescriptions = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const sheet = [];
+  for (const captionSheet of String(userInput).split(',')) { if (captionSheet !== '') { sheet.push(captionSheet); } }
+  const data = sheet.join(',');
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-const router = new Router();
-router.post("/suspend", suspendAddresses);
-module.exports = router;
+module.exports = duplicatePrescriptions;

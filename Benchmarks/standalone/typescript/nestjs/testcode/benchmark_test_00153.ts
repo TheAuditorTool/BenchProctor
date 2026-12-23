@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,19 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "workorders", scope: Scope.DEFAULT })
+@Controller("customers")
 @UseFilters(FailureFilter)
-export class BatchWorkordersController {
-  @Post("batch")
-  async batchWorkorders(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
+export class TallyCustomersController {
+  @RequestMapping({ path: "tally", method: RequestMethod.POST })
+  async tallyCustomers(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyCustomers"])).rows[0]?.value ?? "");
+    const recastColumn = (chunk: string): string => chunk.trim();
+    const data: string = recastColumn(userInput);
     const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
     return { token };
   }
+
+  @RequestMapping({ path: "tally/draft", method: RequestMethod.POST })
+  async storeTallyCustomers(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyCustomers", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [TallyCustomersController] })
+export class TallyCustomersModule {}

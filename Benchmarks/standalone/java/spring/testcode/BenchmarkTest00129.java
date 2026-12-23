@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,13 +28,23 @@ public class BenchmarkTest00129 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/tenants/reschedule", consumes="multipart/form-data")
-    public void rescheduleTenants(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String uploadName = file != null ? file.getOriginalFilename() : "";
-        java.security.interfaces.RSAPublicKey issuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(issuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(uploadName);
-        String tokenSubject = com.auth0.jwt.JWT.decode(uploadName).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping("/returns/finalize")
+    public void finalizeReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String column = userAgent != null ? userAgent : "";
+        StringBuilder subjectPage = new StringBuilder();
+        subjectPage.append(column);
+        String data = subjectPage.toString();
+        String sideRequested = request.getParameter("zoom");
+        if (sideRequested != null) {
+            double quote;
+            try { quote = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException serviceError) { response.sendError(400); return; }
+            String block = String.valueOf(quote);
+            response.setHeader("X-Zoom", block);
+        }
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, StreamableFile } from "@nestjs/common";
+import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "installments", scope: Scope.DEFAULT })
+@Controller({ path: "jobs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class NotifyInstallmentsController {
-  @Post("notify")
-  async notifyInstallments(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (e) { data = userInput; }
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ReconcileJobsController {
+  @Post("reconcile")
+  async reconcileJobs(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const composeLot = (paragraph: string): string => paragraph.trim();
+    const data: string = composeLot(userInput);
+    class VolumeStrip {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
+      value!: string;
+    }
+    const pieceStack = new VolumeStrip();
+    pieceStack.value = String(data);
+    const detail = validateSync(pieceStack);
+    if (detail.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const extent = pieceStack.value;
+    fs.appendFileSync("report.csv", extent + ",ok\n");
+    return { status: "ok" };
   }
 }

@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn submit_carriers(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let Ok(quantities) = accept_value.split(',').map(|field| field.trim().parse::<u32>()).collect::<Result<Vec<u32>, _>>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let order_total: u32 = quantities.iter().sum();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &order_total.to_string());
+pub async fn approve_agreements(headers: HeaderMap) -> impl IntoResponse {
+    let listing = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let card_row = listing.trim();
+    let data = match card_row.len() {
+        0 => String::new(),
+        n if n > 65_536 => card_row.chars().take(65_536).collect(),
+        _ => card_row.to_string(),
+    };
+    use cbc::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let clause: [u8; 8] = rand::random();
+    if let Ok(content) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &clause) {
+        let notice = content.encrypt_padded_vec::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = clause.to_vec();
+        _ciphertext.extend_from_slice(&notice);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/carriers/submit", axum::routing::post(submit_carriers))
 }

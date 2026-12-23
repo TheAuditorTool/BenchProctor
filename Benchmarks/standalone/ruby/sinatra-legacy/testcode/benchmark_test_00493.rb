@@ -4,11 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "sequel"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ConfirmWarranties < Sinatra::Base
+class RescheduleTickets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,12 +20,15 @@ class ConfirmWarranties < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
+  post "/tickets/reschedule" do
+    user_input = params[:multipart_field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+    sentence = ->(notice_part) { notice_part.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = sentence.call(user_input)
+    phrase = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    segment = ActiveSupport::MessageEncryptor.new(phrase, cipher: "des-ede3-cbc")
+    sealed = segment.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ sealed: sealed })
   end
 end

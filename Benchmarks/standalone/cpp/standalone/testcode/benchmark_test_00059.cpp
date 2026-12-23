@@ -2,16 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <map>
+#include <cstdlib>
+#include <unistd.h>
+#include <algorithm>
+#include <unordered_map>
 
-void reserve_prescriptions(int, char **)
+void prioritize_rentals(int, char **)
 {
     std::string user_input;
-    std::getline(std::cin, user_input);
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char _dst[16];
-    std::snprintf(_dst, sizeof(_dst), "%s", data.c_str());
-    std::cout << _dst << std::endl;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    static const std::unordered_map<std::string, std::string> paragraph = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
+    const auto section_lot = paragraph.find(data);
+    if (section_lot == paragraph.end()) return;
+    std::string heading = section_lot->second;
+    std::string _loc = heading;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    const std::string _refresh = "Refresh: 0; url=" + _loc + "\r\n\r\n";
+    std::cout.write(_refresh.data(), static_cast<std::streamsize>(_refresh.size()));
 }

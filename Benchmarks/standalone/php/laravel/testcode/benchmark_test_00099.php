@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeMilestonesController
+class SubmitProjectsController
 {
-    public function __invoke(Request $request)
+    public function submitProjects(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $data = "{$userInput}";
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $userInput = $request->getContent();
+        $data = base64_decode($userInput);
+        $excerpt = (float)$data;
+        \Illuminate\Support\Facades\Session::flash('verified_notice', (string) $excerpt);
         return response()->json(['ok' => 1]);
     }
 }

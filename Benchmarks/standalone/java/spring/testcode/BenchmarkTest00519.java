@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/loans")
 @Validated
 public class BenchmarkTest00519 {
     @InitBinder
@@ -29,19 +28,21 @@ public class BenchmarkTest00519 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/unlock", name = "loans.unlock")
-    public void unlockLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
-        java.util.Map.Entry<String, Boolean> edge = forwardedIp.startsWith("\uFEFF") ? java.util.Map.entry(forwardedIp.substring(1), true) : java.util.Map.entry(forwardedIp, false);
-        String data = edge.getValue() ? edge.getKey().strip() : edge.getKey();
-        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (sessionProfile == null) {
-            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", sessionProfile);
+    @RequestMapping(path = {"/rentals/reopen/{*pathId}"}, method = RequestMethod.GET)
+    public void reopenRentals(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("subtitle");
+        if (sideRequested != null) {
+            com.vladsch.flexmark.parser.Parser panel = com.vladsch.flexmark.parser.Parser.builder().build();
+            com.vladsch.flexmark.html.HtmlRenderer elementLeaf = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+            String topic = elementLeaf.render(panel.parse(sideRequested));
+            org.owasp.html.PolicyFactory segment = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+            String sideProcessed = segment.sanitize(topic);
+            response.setHeader("X-Subtitle-Length", String.valueOf(sideProcessed.length()));
         }
-        sessionProfile.putAll(java.util.Map.of("displayName", data));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String sentence = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        String data = String.join(" ", sentence.split("[ \\t]+"));
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

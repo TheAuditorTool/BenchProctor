@@ -33,13 +33,26 @@ public class BenchmarkTest00225 {
         }
     }
 
+    private static String reworkTile(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseBadges(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        String data = basicUser.isEmpty() ? "default" : basicUser;
-        return Response.ok("<div>" + data + "</div>", MediaType.TEXT_HTML).build();
+    public Response resumePackages(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(pathValue);
+        java.util.function.Function<String,String> sectionField = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = sectionField.apply(pathValue);
+        String sideRequested = request.getParameter("motto");
+        if (sideRequested != null) {
+            response.setHeader("X-Motto-Length", String.valueOf(reworkTile(sideRequested).length()));
+        }
+        String phrase = org.owasp.encoder.Encode.forHtml(data);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(phrase);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

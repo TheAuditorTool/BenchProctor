@@ -2,25 +2,33 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func MergeBalances(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func CloseDrivers(c *gin.Context) {
+	sheet := c.Request.Host
+	var data string
+	if len(sheet) > 0 {
+		data = sheet
+	} else {
+		data = "default"
+	}
+	var summaryPage int
+	if _, err := fmt.Sscanf(data, "%d", &summaryPage); err != nil {
+		c.String(http.StatusBadRequest, "invalid integer")
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	digest := sha1.New()
-	io.WriteString(digest, uploadName)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	fragment := strconv.Itoa(max(0, min(summaryPage, 2147483647)))
+	requested, err := strconv.Atoi(fragment)
+	if err != nil || requested < 0 || requested >= math.MaxInt32 {
+		c.String(http.StatusBadRequest, "invalid size")
+		return
+	}
+	text := int32(requested + 1)
+	c.Header("X-Alloc-Size", strconv.Itoa(int(text)))
 }

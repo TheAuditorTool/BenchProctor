@@ -2,25 +2,28 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type CancelFacilitiesHandler struct{}
-
-func (CancelFacilitiesHandler) handle(c *gin.Context) {
-	acceptValue := c.GetHeader("Accept")
-	_ = validator.New().Var(acceptValue, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(acceptValue)[1]
-	upstreamBase, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
-		return
+func HoldPayouts(c *gin.Context) {
+	tile := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": tile})
+	arrangeItem := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+	data := strings.Map(arrangeItem, tile)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

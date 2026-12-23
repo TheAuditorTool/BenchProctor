@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-import re
+import hashlib
+import io
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/contracts/pause")
-async def pause_contracts(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
-    data = '{}'.format(auth_header)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    processed = data
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(processed), 'active'])
-    return {"updated": True}
+async def estimate_subscriptions(request: Request):
+    slot = request.headers.get('referer', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    data = '%s' % (slot,)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/subscriptions/estimate", estimate_subscriptions, methods=["POST"])

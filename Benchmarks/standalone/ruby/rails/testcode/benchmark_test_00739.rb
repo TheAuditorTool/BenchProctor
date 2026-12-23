@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "sanitize"
+require "dry/schema"
+require "digest"
 
-class SuspendInstallmentsController < ApplicationController
+class NotifyProgramsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,12 @@ class SuspendInstallmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def suspend_installments
-    user_input = params[:id].to_s
-    data = sprintf("%s", user_input)
-    caption = request.query_parameters[:caption].to_s
-    unless caption.empty?
-      render html: Sanitize.fragment(caption, Sanitize::Config::BASIC).html_safe
-      return
-    end
-    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
-    send_data("<div>" + processed + "</div>", type: "text/html", disposition: "inline")
+  def notify_programs
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    piece = Random.new
+    token = piece.bytes(16).unpack1("H*")
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + user_input.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
   end
 end

@@ -1,22 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("transfer_discounts", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/transfer", endpoint="discounts_transfer")
-def transfer_discounts():
-    cookie_value = request.cookies.get('session_token', '')
-    cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-    kind = 'json' if str(cookie_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(cookie_value).strip()
-        case _:
-            data = str(cookie_value)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+bp = Blueprint("submit_registrations", __name__)
+
+
+@bp.post("/registrations/submit")
+def submit_registrations():
+    ua_value = request.headers.get('User-Agent', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    rework_extent = lambda quote: quote.strip()
+    data = rework_extent(ua_value)
+    with Session(_engine) as _session:
+        _session.query(User).filter(User.id == data).first()
     return jsonify({"result": "success"})

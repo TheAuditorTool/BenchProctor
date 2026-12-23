@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const fs = require("fs");
-const path = require("path");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-async function reopenVouchers(req, res) {
-  const userInput = req.headers.authorization || "";
-  const data = Buffer.from(userInput, "hex").toString();
-  const checkedPath = "/var/app/data/" + path.basename(data);
-  fs.copyFileSync(checkedPath, "/var/app/exports/latest-report.txt");
-  res.json({ done: true });
+async function closeCredits(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const topic = String(req.query.expanded ?? "true");
+  const quoteTile = ["true", "1", "yes", "on"].includes(String(topic).toLowerCase()) ? "true" : "false";
+  res.set("X-Expanded", quoteTile);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }
 
-module.exports = { reopenVouchers };
+module.exports = { closeCredits };

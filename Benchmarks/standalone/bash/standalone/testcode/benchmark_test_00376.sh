@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_balances() {
-  user_input="$QUERY_STRING"
-  data="${user_input:-default}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
-  requested=$data
-  alloc_size=$((requested + 1))
-  echo "alloc:$alloc_size"
+split_leads() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  printf -v data '%.8192s' "$user_input"
+  panel='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $panel ]]; then echo "invalid"; exit 1; fi
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-summarize_balances "$@"
+split_leads "$@"

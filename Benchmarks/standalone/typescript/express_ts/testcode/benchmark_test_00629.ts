@@ -3,12 +3,18 @@ import { Request, Response } from "express";
 import * as fs from "fs";
 import Ajv from "ajv";
 
-export const tallyInstallments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
+export const cancelContacts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ accepted: true });
+  const listingRecord = String(userInput);
+  let data;
+  switch (listingRecord.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = listingRecord.normalize('NFC'); break;
+    default: data = listingRecord; break;
+  }
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("report.csv", data + ",ok\n");
+  res.json({ status: "ok" });
 }

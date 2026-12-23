@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import request, jsonify
+import os
 import hashlib
-from flask import Blueprint, jsonify
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+from pydantic import create_model
 
 
-bp = Blueprint("cancel_rewards", __name__)
+def publish_purchases():
+    entry = (request.form.getlist('tags') or [''])[0]
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    if entry:
+        data = entry
+    else:
+        data = ''
+    extent_sheet = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(extent_sheet, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200
 
 
-@bp.post("/cancel/<path:path_param>", endpoint="rewards_cancel")
-def cancel_rewards(path_param):
-    path_value = path_param
-    data = f'{path_value!s}'
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def init_app(app):
+    app.add_url_rule("/purchases/publish", view_func=publish_purchases, methods=["POST"])

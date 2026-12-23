@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,16 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("leases")
+@Controller({ path: "jobs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DuplicateLeasesController {
-  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
-  async duplicateLeases(@Req() req: Request, @Res() res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class RescheduleJobsController {
+  @Post("reschedule")
+  async rescheduleJobs(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const text = String(workspaceQuery ?? "");
+    if (text) {
+      const panelField: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const element = String(text).trim();
+      if (!/^[0-9]+$/.test(element) || Number(element) >= panelField.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const snapshot = String(panelField[Number(element)]);
+      res.set("X-Workspace", snapshot);
+    }
+    const data = String(userInput).replace(/\u0000/g, "");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+    return { removed };
   }
 }
-
-@Module({ controllers: [DuplicateLeasesController] })
-export class DuplicateLeasesModule {}

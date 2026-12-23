@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
 #include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <fcntl.h>
+#include <cctype>
 
-struct CacheEntry { const char *label; };
-
-void pin_venues(int argc, char **argv)
+void show_contracts(int, char **)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    std::vector<std::string> _items;
-    for (std::string::size_type _from = 0, _to = 0; _to != std::string::npos; _from = _to + 1) { _to = user_input.find(',', _from); _items.push_back(user_input.substr(_from, _to == std::string::npos ? std::string::npos : _to - _from)); }
-    std::transform(_items.begin(), _items.end(), _items.begin(), [](std::string _piece) { _piece.erase(0, _piece.find_first_not_of(" \t")); _piece.erase(_piece.find_last_not_of(" \t") + 1); return _piece; });
-    std::string data = std::accumulate(std::next(_items.begin()), _items.end(), _items.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    delete[] _name;
-    std::cout << _entry.label << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    unsigned char cell[16];
+    int page_line = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (page_line < 0) return;
+    ssize_t clause = read(page_line, cell, sizeof(cell));
+    close(page_line);
+    if (clause != static_cast<ssize_t>(sizeof(cell))) return;
+    char heading[33];
+    for (int sheet = 0; sheet < 16; ++sheet) std::snprintf(heading + 2 * sheet, 3, "%02x", cell[sheet]);
+    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << heading << std::endl;
 }

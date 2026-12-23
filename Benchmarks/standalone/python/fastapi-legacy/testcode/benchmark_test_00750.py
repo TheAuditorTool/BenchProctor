@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import subprocess
+from fastapi.responses import JSONResponse
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/invoices/reserve")
-async def reserve_invoices(request: Request):
-    accept_value = request.headers.get('accept', '')
-    _request_doc = {'value': accept_value}
+@router.api_route("/fulfillments/show", methods=["POST"])
+async def show_fulfillments(request: Request):
+    requested = request.query_params.get('tool', '')
+    if requested:
+        if requested not in ('ls', 'cat', 'date', 'whoami'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+    field = ((await request.form()).getlist('tags') or [''])[0]
+    _request_doc = {'value': field}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    accept_value = _request_doc['value']
-    data = '{}'.format(accept_value)
-    _coerced = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    processed = _coerced
-    exec(str(processed))
-    return {"updated": True}
+    field = _request_doc['value']
+    data = ' '.join(str(field).split())
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
+    return {"updated": True, "tool": requested}

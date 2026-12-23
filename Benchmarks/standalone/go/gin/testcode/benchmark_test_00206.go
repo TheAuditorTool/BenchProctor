@@ -2,32 +2,29 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SummarizeEnrollments(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+func RateMilestones(c *gin.Context) {
+	note := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": note})
+	data := note
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	data := fmt.Sprintf("%.65536s", cookieValue)
-	allowed := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !allowed[data] {
-		c.String(http.StatusForbidden, "forbidden")
-		return
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	checkedPath := "/var/app/data/" + data
-	os.WriteFile(checkedPath, []byte("data"), 0644)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSummarizeEnrollments(r gin.IRouter) {
-	r.Group("/enrollments").POST("/summarize", SummarizeEnrollments)
+	if result == nil {
+		portionBlock := "anonymous"
+		result = &portionBlock
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

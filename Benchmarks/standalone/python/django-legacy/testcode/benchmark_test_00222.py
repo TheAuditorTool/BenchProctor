@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import sys
+import re
 import json
-import jsonschema
-from app_runtime import db
+from pydantic import create_model
 
 
-def duplicate_balances(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = str(json_value)[:1048576]
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+class HoldSuppliers(View):
+    def post(self, request):
+        snapshot = json.loads(request.body or b'{}').get('payload', '')
+        snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+        data = '%s' % (snapshot,)
+        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        print('user action: ' + str(data), file=sys.stderr)
+        return JsonResponse({"saved": True})

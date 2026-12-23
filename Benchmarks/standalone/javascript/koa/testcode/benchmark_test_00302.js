@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
-const nodeUtil = require("util");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const detailClinics = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
+const estimateGuests = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
+  const chunk = [];
+  chunk.push(String(userInput));
+  const data = chunk.join("");
+  const fingerprint = crypto.hash("sha3-256", String(data));
   ctx.body = { fingerprint }; return;
 }
 
-module.exports = detailClinics;
+const router = new Router();
+router.post("/estimate", estimateGuests);
+module.exports = router;

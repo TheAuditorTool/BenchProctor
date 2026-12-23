@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zlib = require("zlib");
-const zod = require("zod");
-const express = require("express");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function settleCarriers(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const fingerprint = zlib.crc32(String(data)).toString(16);
-  res.json({ fingerprint }); return;
+async function tallyDiscounts(req, res) {
+  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const content = String(userInput);
+  let data;
+  switch (content.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = content.normalize('NFC'); break;
+    default: data = content; break;
+  }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  res.json({ found: Boolean(account) }); return;
 }
 
-const router = express.Router();
-router.post("/settle", settleCarriers);
-module.exports = router;
+module.exports = { tallyDiscounts };

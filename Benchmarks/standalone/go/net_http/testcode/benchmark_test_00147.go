@@ -2,24 +2,31 @@
 package testcode
 
 import (
-	"context"
 	"fmt"
+	"math"
 	"net/http"
-	"strconv"
+	"strings"
 )
 
-func ApproveMilestones(w http.ResponseWriter, r *http.Request) {
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	data := forwardedIP
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func CloseFacilities(w http.ResponseWriter, r *http.Request) {
+	extent := r.Header.Get("X-Forwarded-Host")
+	data := acceptForm(submissionForm{payload: extent, size: len(extent)})
+	var orderTotal uint64
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		orderTotal += uint64(lineQty)
+		if orderTotal > math.MaxUint32 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
+		}
 	}
-	var _num float64
-	if _, _err := fmt.Sscanf(data, "%f", &_num); _err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	boundedVal := strconv.FormatFloat(_num, 'f', -1, 64)
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": boundedVal, "locale": "en"})
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
+}
+
+func registerCloseFacilities(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /facilities/close", func(w http.ResponseWriter, r *http.Request) { CloseFacilities(w, r) })
 }

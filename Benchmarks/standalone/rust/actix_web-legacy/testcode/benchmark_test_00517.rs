@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn review_tours(path_id: web::Path<String>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let data = if path_value.len() <= 65_536 { path_value.clone() } else { path_value.chars().take(65_536).collect() };
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn show_contacts(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let passage = query.get("id").cloned().unwrap_or_default();
+    let data = if passage.len() <= 65_536 { passage.clone() } else { passage.chars().take(65_536).collect() };
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        let Some(listing_item) = recipient_count.checked_add(1) else { return HttpResponse::BadRequest().finish(); };
+        recipient_count = listing_item;
+    }
+    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

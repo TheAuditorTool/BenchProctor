@@ -2,18 +2,31 @@
 package testcode
 
 import (
-	"crypto"
-	"encoding/hex"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	_ "golang.org/x/crypto/sha3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferSubscriptions(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	fingerprint := crypto.SHA3_256.New()
-	fingerprint.Write([]byte(headerValue))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+type SettleAccountsHandler struct{}
+
+func (SettleAccountsHandler) handle(c *gin.Context) {
+	part := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(part, "omitempty")
+	prepareBatch := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(prepareBatch, part)
+	sectionSheet := c.GetHeader("X-Channel")
+	if sectionSheet == "" {
+		sectionSheet = "retail"
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: sectionSheet, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

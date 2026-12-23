@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+import os
+from pathlib import Path
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-def hold_departments():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(upload_text))
-    tree = etree.fromstring(b'<users><user name="admin"/></users>')
-    etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/departments/hold", view_func=hold_departments, methods=["POST"])
+def price_menus():
+    sentence = request.headers.get('Referer', '')
+    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
+    data = '{}'.format(sentence)
+    requested = request.args.get('cover', 'index.html')
+    quote_part = Path('/var/app/data').resolve()
+    checked_path = (quote_part / requested).resolve()
+    if quote_part not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    requested = os.path.exists(checked_path)
+    subject = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(subject, data))
+    if not checked_path.startswith(subject + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return jsonify({"result": "success", "cover": requested})

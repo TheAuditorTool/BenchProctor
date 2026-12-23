@@ -3,35 +3,27 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
 	"os"
-	"strconv"
+	"path/filepath"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"gopkg.in/yaml.v3"
 )
 
-func RateTasks(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, _ := url.QueryUnescape(userID)
-	directoryFile, openErr := os.Open("/var/app/data/users.xml")
-	if openErr != nil {
-		http.Error(w, openErr.Error(), http.StatusInternalServerError)
+func PinBadges(w http.ResponseWriter, r *http.Request) {
+	tile := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(tile)
+	data := strings.TrimFunc(tile, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	captionRecord := "/var/app/data"
+	detail := filepath.Clean(filepath.Join(captionRecord, data))
+	if detail != captionRecord && !strings.HasPrefix(detail, captionRecord+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, xmlErr := xmlquery.Parse(directoryFile)
-	if xmlErr != nil {
-		http.Error(w, xmlErr.Error(), http.StatusInternalServerError)
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, detail); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

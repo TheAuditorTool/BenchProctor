@@ -1,32 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
+import urllib.parse
 import json
-from rest_framework import serializers
-from marshmallow import Schema, fields
+import jsonschema
 
 
-class SplitListings(View):
-    def post(self, request):
-        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-        nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
-        def values(item):
-            yield item
-        data = next(values(nested_value))
-        page = request.GET.get('page', '1')
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[0-9]{1,4}\\Z")
-        _ser = _InputSerializer(data={'value': str(page)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        class _InputSerializer(serializers.Serializer):
-            value = serializers.RegexField("^[a-zA-Z0-9 _.%~\\-]+\\Z")
-        _ser = _InputSerializer(data={'value': str(data)})
-        if not _ser.is_valid():
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        processed = data
-        tree = etree.fromstring(b'<users><user name="admin"/></users>')
-        find_user = etree.XPath('/users/user[@name="' + str(processed) + '"]')
-        find_user(tree)
-        return JsonResponse({"saved": True, "page": page})
+def reopen_deposits(request):
+    slot = json.loads(request.body or b'{}').get('payload', '')
+    _request_doc = {'value': slot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    slot = _request_doc['value']
+    data = '{}'.format(slot)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

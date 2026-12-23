@@ -6,22 +6,20 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-void rank_stores(int argc, char **argv)
+static const char *unfold_lot(const char *section) { while (*section == ' ') section++; return section; }
+
+void reassign_shifts(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_STREAM;
-    if (getaddrinfo(data, "80", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *(*item_lot)(const char *) = unfold_lot;
+    const char *data = item_lot(user_input);
+    unsigned char segment[16];
+    if (RAND_bytes(segment, sizeof(segment)) != 1) return;
+    char element[33];
+    for (int posting = 0; posting < 16; posting++) snprintf(element + 2 * posting, 3, "%02x", segment[posting]);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", element);
 }

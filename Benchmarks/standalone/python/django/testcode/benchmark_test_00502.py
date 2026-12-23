@@ -1,12 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
+import re
+import jsonschema
 
 
-def tally_inspections(request):
-    cookie_value = request.COOKIES.get('session_token', '')
-    data = ' '.join(str(cookie_value).split())
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JsonResponse({'items': int(arr.size)}, status=200)
+class PlanWorkorders(View):
+    def post(self, request):
+        slot = request.META.get('HTTP_USER_AGENT', '')
+        cell_group = {'value': slot}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(cell_group)
+        slot = cell_group['value']
+        data = '%s' % str(slot)
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        with open('output.csv', 'a') as fh:
+            fh.write(str(data) + ',data\n')
+        return JsonResponse({"saved": True})

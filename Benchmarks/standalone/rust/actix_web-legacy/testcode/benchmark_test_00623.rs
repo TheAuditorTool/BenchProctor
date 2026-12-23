@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn price_inspections(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = auth_header.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let Ok(pepper) = std::fs::read("/run/secrets/password_pepper") else { return HttpResponse::InternalServerError().finish(); };
-    use hmac::Mac;
-    let password_hash = hex::encode(<hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(&pepper).expect("HMAC takes a key of any length").chain_update(data.as_bytes()).finalize().into_bytes());
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn transfer_transfers(req: HttpRequest) -> HttpResponse {
+    let fragment = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = if fragment.len() <= 65_536 { fragment.clone() } else { fragment.chars().take(65_536).collect() };
+    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(slot_strip) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
+        let (text, memo): ([u8; 4], u64) = rand::random();
+        let detail = Counter64Builder::new().identifier(text).counter(memo).build();
+        let mut outline_field = data.as_bytes().to_vec();
+        if SealingKey::new(slot_strip, detail).seal_in_place_append_tag(Aad::empty(), &mut outline_field).is_ok() {
+            let mut _ciphertext = text.to_vec();
+            _ciphertext.extend_from_slice(&memo.to_be_bytes());
+            _ciphertext.extend_from_slice(&outline_field);
+            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

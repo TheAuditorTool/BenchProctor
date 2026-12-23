@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstring>
 #include "httplib.h"
 
-struct ProfileRecord { int id; char name[16]; };
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void cancel_proposals(const httplib::Request &req, httplib::Response &res)
+void duplicate_accounts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    ProfileRecord *_prof = new ProfileRecord();
-    _prof->id = 1;
-    if (data.size() < sizeof(_prof->name)) std::strcpy(_prof->name, data.c_str());
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
+    std::string user_input = req.get_param_value("id");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "showing format " << _opt_text << std::endl;
+    char _dst[32] = "greeting: ";
+    std::strncat(_dst, data.c_str(), sizeof(_dst) - std::strlen(_dst) - 1);
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_duplicate_accounts(httplib::Server &svr)
+{
+    svr.Post("/accounts/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_accounts(req, res); });
 }

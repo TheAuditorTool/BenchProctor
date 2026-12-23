@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import base64
 from flask import request, jsonify
-import re
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 from pydantic import create_model
-import contextvars
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def approve_pickups():
+    field = request.headers.get('Authorization', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    data = base64.b64decode(field).decode('utf-8', 'ignore')
+    summary_lot = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(summary_lot, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200
 
-class ArchiveReceipts(MethodView):
-    def post(self):
-        cookie_value = request.cookies.get('session_token', '')
-        cookie_value = create_model('_RequestModel', value=(str | None, None))(value=cookie_value).value
-        _request_value.set(cookie_value)
-        data = _request_value.get()
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        with open('/var/app/data/' + str(processed), 'r') as fh:
-            content = fh.read()
-        return content
+
+def init_app(app):
+    app.add_url_rule("/pickups/approve", view_func=approve_pickups, methods=["POST"])

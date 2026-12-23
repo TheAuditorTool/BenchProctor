@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+import Ajv from "ajv";
+import Handlebars from "handlebars";
 
-const updateKits = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
+export const approveProposals = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const clause = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
+  const userInput = clause.value;
+  const noteParam = String(req.query.note ?? "");
+  if (noteParam) {
+    const noteProcessed = shared.renderMarkdown(noteParam);
+    res.send("<p>" + noteProcessed + "</p>"); return;
   }
-  crypto.createHash("sha3-256").update(data).digest("hex");
-  res.json({ accepted: true });
+  const detailTile = userInput;
+  const data = (detailTile && detailTile.length > 0) ? detailTile : 'default';
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
-
-export default updateKits;

@@ -4,10 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "cgi"
+require "base64"
 
-class DetailDevices < Sinatra::Base
-  enable :sessions
+class ResumeLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,11 +19,16 @@ class DetailDevices < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.cookies["session_token"].to_s
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = CGI.unescape(user_input)
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+    data = "#{user_input}"
+    segment = OpenSSL::Cipher.new("chacha20-poly1305")
+    segment.encrypt
+    segment.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, segment.key_len]
+    tile_sheet = segment.random_iv
+    segment.auth_data = ""
+    row = tile_sheet + segment.update(data.to_s) + segment.final + segment.auth_tag
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ ciphertext: Base64.strict_encode64(row) })
   end
 end

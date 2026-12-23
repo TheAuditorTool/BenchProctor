@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_rentals() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  processed="$data"
-  ldapsearch -x -b "dc=example,dc=com" "uid=$processed"
+archive_projects() {
+  user_input="${PATH_INFO#/}"
+  data=""
+  IFS="," read -r -d '' -a fragment < <(printf '%s' "${user_input}") || true
+  for content_field in "${fragment[@]}"; do data+="${data:+,}${content_field}"; done
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-publish_rentals "$@"
+archive_projects "$@"

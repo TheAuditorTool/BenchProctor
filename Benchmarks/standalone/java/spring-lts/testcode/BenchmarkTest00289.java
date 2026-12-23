@@ -28,19 +28,17 @@ public class BenchmarkTest00289 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String normalize(String v) { return v.strip(); }
-
-    @PostMapping(value = {"/contacts/confirm", "/contacts/confirm/"}, consumes = "multipart/form-data")
-    public void confirmContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String multipartValue = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(multipartValue);
-        String data = normalize(multipartValue);
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.SUPPORT_DTD, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @PostMapping(path="/reservations/create", consumes="text/plain")
+    public void createReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        java.util.Map<String, String> slotTile = java.util.Map.of("value", subject);
+        String data = slotTile.getOrDefault("value", "");
+        javax.crypto.Mac field = javax.crypto.Mac.getInstance("HmacSHA256");
+        field.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        java.io.InputStream element = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        field.update(element.readAllBytes());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(field.doFinal()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

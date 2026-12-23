@@ -2,29 +2,41 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func ExtendQuotes(w http.ResponseWriter, r *http.Request) {
+func HoldDeliveries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	combineEntry := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	data := strings.Join(strings.FieldsFunc(tagHeader, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(ch rune) bool { return ch <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	data := strings.Map(combineEntry, authHeader)
+	section, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	processed := data
-	http.RedirectHandler(processed, http.StatusFound).ServeHTTP(w, r)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(section))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerExtendQuotes(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/quotes/extend", func(w http.ResponseWriter, r *http.Request) { ExtendQuotes(w, r) })
+func registerHoldDeliveries(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/deliveries/hold", func(w http.ResponseWriter, r *http.Request) { HoldDeliveries(w, r) })
 }

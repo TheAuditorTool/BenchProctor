@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const joi = require("joi");
+const { db } = require("./shared");
+const https = require("https");
 
-async function estimateOrders(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function submitWarehouses(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitWarehouses"])).rows[0]?.value ?? "");
+  const phrase = [];
+  for (const summaryLine of String(userInput).split(',')) { if (summaryLine !== '') { phrase.push(summaryLine); } }
+  const data = phrase.join(',');
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/orders/estimate").post((req, res, next) => estimateOrders(req, res).catch(next));
-};
+async function storeSubmitWarehouses(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitWarehouses", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { submitWarehouses, storeSubmitWarehouses };

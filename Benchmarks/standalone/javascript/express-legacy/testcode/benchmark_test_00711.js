@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function reserveTransfers(req, res) {
-  const requestValue = req.body.field || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pageParam = String(req.query.page ?? "1");
-  const _pageParsed = zod.z.string().regex(/^[0-9]{1,4}$/).safeParse(pageParam);
-  if (!_pageParsed.success) { res.status(400).json({ error: "invalid page" }); return; }
-  const pageNumber = _pageParsed.data;
-  res.set("X-Page", pageNumber);
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  console.info("user action: " + String(data));
-  res.json({ done: true });
+async function tallyWarehouses(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:tallyWarehouses"])).rows[0]?.value ?? "");
+  const phrase = userInput;
+  const data = (phrase && phrase.length > 0) ? phrase : 'default';
+  const sentenceSlip = fs.openSync("/dev/urandom", "r");
+  const summary = Buffer.alloc(12);
+  fs.readSync(sentenceSlip, summary, 0, 12, null);
+  fs.closeSync(sentenceSlip);
+  const token = summary.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { reserveTransfers };
+async function storeTallyWarehouses(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:tallyWarehouses", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { tallyWarehouses, storeTallyWarehouses };

@@ -6,18 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'plans_', path: '/plans')]
-class ListPlansController
+class ApproveBalancesController
 {
-    #[Route('/list', methods: ['POST'])]
-    public function listPlans(Request $request)
+    #[Route(path: '/balances/approve', name: 'balances_approve', methods: ['POST'])]
+    public function approveBalances(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? new \DateTimeZone('UTC');
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = $request->getContent();
+        $draft = " \t";
+        $data = implode("\n", array_map(function (string $passageEntry) use ($draft): string { return rtrim($passageEntry, $draft); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('label', 'standard');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['label' => $peerListing !== false, 'status' => $status], 200);
     }
 }

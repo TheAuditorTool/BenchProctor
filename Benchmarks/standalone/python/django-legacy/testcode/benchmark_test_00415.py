@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import csv
+import re
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def pin_jobs(request):
-    referer_value = request.META.get('HTTP_REFERER', '')
-    reader = make_reader(referer_value)
-    data = reader()
-    resp = HttpResponse(content_type='text/html')
-    resp.write(Template('<div>{{ value }}</div>').render(Context({'value': str(data)})))
-    return resp
+def track_stores(request):
+    outline = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    outline = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': outline})['value']
+    strip_entry = {'value': '', 'mode': 'plain'} | {'value': outline}
+    data = strip_entry['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return JsonResponse({"saved": True})

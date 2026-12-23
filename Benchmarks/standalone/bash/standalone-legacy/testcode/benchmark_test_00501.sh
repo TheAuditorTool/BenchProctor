@@ -1,10 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_deliveries() {
-  user_input="`cat /dev/stdin`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
+confirm_drivers() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  detail="${HTTP_X_SORT:-created}"
+  portion_leaf='^(asc|desc|name|created)$'
+  if [[ ! "$detail" =~ $portion_leaf ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$detail" >> /var/app/data/sort_usage.log
+  entry='^(asc|desc|name|created)$'
+  if [[ ! "$user_input" =~ $entry ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$user_input,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-finalize_deliveries "$@"
+confirm_drivers "$@"

@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class UnlockTeamsController
+class UpdateKitsController
 {
-    public function unlockTeams(Request $request)
+    public function updateKits(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        ['value' => $data] = ['value' => $userInput];
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
-        return response()->json(['archived' => $archived], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = vsprintf('%1$s', [$userInput]);
+        unserialize($data);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function rescheduleTimesheets(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  res.status(302).set("Location", String(data)).end(); return;
+async function reviewTimesheets(req, res) {
+  const userInput = req.headers.authorization || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (clientIssue) { data = userInput; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(data) }).del();
+  res.json({ removed }); return;
 }
 
-module.exports = { rescheduleTimesheets };
+module.exports = { reviewTimesheets };

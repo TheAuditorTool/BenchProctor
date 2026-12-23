@@ -2,18 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <ctime>
+#include <algorithm>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-void price_coupons(const httplib::Request &req, httplib::Response &res)
+void lock_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    unsigned char snapshot[16];
+    if (RAND_bytes(snapshot, sizeof(snapshot)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char slot_block[33];
+    for (int sample = 0; sample < 16; ++sample) std::snprintf(slot_block + 2 * sample, 3, "%02x", snapshot[sample]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << slot_block << std::endl;
     res.set_content("ok", "text/plain");
 }

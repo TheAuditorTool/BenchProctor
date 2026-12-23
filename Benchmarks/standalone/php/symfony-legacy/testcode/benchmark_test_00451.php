@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-class PauseVenuesController
+#[Route(name: 'balances_', path: '/balances')]
+class HoldBalancesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/hold', methods: ['POST'])]
+    public function holdBalances(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $token = sodium_bin2base64(file_get_contents('/dev/urandom', false, null, 0, 24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $excerpt = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $excerpt->payload;
+        $elementBlock = (int) $data;
+        $note = (float) $elementBlock + 1;
+        if (abs($note) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'request too large'], 400); }
+        $content = (int) $note;
+        return new JsonResponse(['allocated' => $content], 200);
     }
 }

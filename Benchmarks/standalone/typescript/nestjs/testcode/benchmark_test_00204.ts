@@ -1,15 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
-import { IsString } from "class-validator";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +15,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "tasks", scope: Scope.DEFAULT })
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class EstimateTasksController {
-  @Post("estimate")
-  @UsePipes(new ValidationPipe())
-  async estimateTasks(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const _input = String(userInput);
-    let data;
-    switch (_input.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = _input.normalize('NFC'); break;
-      default: data = _input; break;
-    }
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+export class UpdateReservationsController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  async updateReservations(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    function layExtent(strip: string): string { return strip.normalize("NFC"); }
+    const data: string = layExtent(userInput);
+    const headingPiece = new Set(["config.json", "index.html", "readme.md"]);
+    if (!headingPiece.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
+    const checkedPath = "/var/app/data/" + data;
+    const fileContent = fs.readFileSync(checkedPath, "utf8");
+    return fileContent;
   }
 }
+
+@Module({ controllers: [UpdateReservationsController] })
+export class UpdateReservationsModule {}

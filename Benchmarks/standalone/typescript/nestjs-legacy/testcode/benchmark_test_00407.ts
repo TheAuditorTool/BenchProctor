@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("appointments")
+@Controller({ path: "courses", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CancelAppointmentsController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  async cancelAppointments(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelAppointments"])).rows[0]?.value ?? "");
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    crypto.createHash("md5").update(data).digest("hex");
+export class ReconcileCoursesController {
+  @Post("reconcile")
+  async reconcileCourses(@Headers("referer") referer: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const currencyParam = String(currencyQuery ?? "eur");
+    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    function combineColumn(card: string): string { return card.normalize("NFC"); }
+    const data: string = combineColumn(userInput);
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
-
-  @RequestMapping({ path: "cancel/draft", method: RequestMethod.POST })
-  async storeCancelAppointments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelAppointments", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
-
-@Module({ controllers: [CancelAppointmentsController] })
-export class CancelAppointmentsModule {}

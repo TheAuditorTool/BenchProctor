@@ -1,0 +1,29 @@
+name: Defect in a case, a label or a score
+description: A wrong label, a flaw that cannot take effect, a safe case that is not safe, a pattern that gives labels away, or a score counted wrong.
+body:
+  - type: input
+    id: release
+    attributes:
+      label: Release
+      placeholder: "2026.12.23"
+    validations:
+      required: true
+  - type: input
+    id: path
+    attributes:
+      label: Path of the case or script
+      placeholder: "Benchmarks/standalone/python/flask/testcode/benchmark_test_00042.py"
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+      description: The published label and what it should be, or the defect.
+    validations:
+      required: true
+  - type: textarea
+    id: proof
+    attributes:
+      label: How you know
+      description: The input that reaches the flaw, the output of running the case, or the text that gives the label away.
+    validations:
+      required: true

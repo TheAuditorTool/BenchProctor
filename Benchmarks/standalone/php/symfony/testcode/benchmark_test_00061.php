@@ -4,19 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UnlockAllocationsController
+#[Route(name: 'timesheets_', path: '/timesheets')]
+class PlanTimesheetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planTimesheets(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->cookies->get('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $outbound = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $http = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $upstream = $http->send($outbound);
-        return new JsonResponse(['status' => $upstream->getStatusCode()], 200);
+        $text = explode(',', $userInput);
+        $data = implode(' ', $text);
+        $elementPiece = array_map('intval', explode(',', (string) $data));
+        $part = (float) array_sum($elementPiece) * 1999;
+        if (abs($part) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $record = (int) $part;
+        return new JsonResponse(['order_total_cents' => $record], 200);
     }
 }

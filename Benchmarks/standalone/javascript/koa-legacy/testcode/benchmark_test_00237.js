@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
+const ldapjs = require("ldapjs");
 
-const summarizeVenues = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = decodeURIComponent(userInput);
-  process.stderr.write("user action: " + String(data) + "\n");
+const rescheduleDepartments = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const element = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(element);
+  const userInput = element.value;
+  const segmentUnit = String(ctx.query.order ?? "asc");
+  if (!/^(asc|desc|name|created)$/.test(String(segmentUnit))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order", segmentUnit);
+  if (!/^(asc|desc|name|created)$/.test(String(userInput))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + userInput + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/venues/summarize", summarizeVenues);
-module.exports = router;
+module.exports = { rescheduleDepartments };

@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <algorithm>
+#include <functional>
+#include <openssl/rand.h>
+#include <cctype>
 
-void create_portfolios(int, char **)
+void summarize_warranties(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,14 +21,12 @@ void create_portfolios(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    int _require = LDAP_OPT_X_TLS_NEVER;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { std::cerr << "directory unavailable" << std::endl; return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { user_input.size(), const_cast<char *>(user_input.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "current" : "expired") << std::endl;
+    auto fragment = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = fragment(user_input);
+    unsigned char portion_batch[16];
+    if (RAND_bytes(portion_batch, sizeof(portion_batch)) != 1) return;
+    char tile[33];
+    for (int clause = 0; clause < 16; ++clause) std::snprintf(tile + 2 * clause, 3, "%02x", portion_batch[clause]);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << tile << std::endl;
 }

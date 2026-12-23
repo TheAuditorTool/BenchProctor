@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import knex from "knex";
+import * as joi from "joi";
 
-export const reconcileBudgets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const _knex = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-  const name = (await _knex.select("name").from("users").where({ id: parseInt(String(data), 10) }).first())!.name;
-  res.json({ name }); return;
+export const reconcilePrescriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const page = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = page;
+  res.status(302).set("Location", String(data)).end(); return;
 }

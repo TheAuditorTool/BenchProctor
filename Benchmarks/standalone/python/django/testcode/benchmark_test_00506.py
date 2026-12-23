@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import logging
-from pydantic import create_model
+import numpy as np
+import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
+def merge_branches(request):
+    row = request.POST.get('field', '')
+    subject_lot = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(subject_lot)
+    row = subject_lot['value']
+    data = '%s' % str(row)
+    extent = int(str(data))
+    draft = np.int32(extent) * np.int32(1999)
+    return JsonResponse({'total_cents': int(draft)}, status=200)
 
-class FinalizeWarehouses(View):
-    def post(self, request):
-        upload_name = request.FILES['upload'].name
-        upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
-        options = {'value': '', 'mode': 'plain'} | {'value': upload_name}
-        data = options['value']
-        logging.info('User action: ' + str(data))
-        return JsonResponse({"saved": True})
+
+urlpatterns = [
+    path("branches/merge", merge_branches, name="branches-merge"),
+]

@@ -1,6 +1,0 @@
-bleach==6.4.0
-django==4.2.30
-jsonschema==4.26.0
-pydantic==1.10.26
-redis==5.3.1
-uvicorn==0.30.6

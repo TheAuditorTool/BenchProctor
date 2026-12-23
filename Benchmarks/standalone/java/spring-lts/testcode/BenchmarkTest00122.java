@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,21 +28,24 @@ public class BenchmarkTest00122 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/discounts/tally/{*pathId}")
-    public void tallyDiscounts(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String pathValue = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
-        java.util.Properties fieldDefaults = new java.util.Properties();
-        fieldDefaults.setProperty("value", "");
-        java.util.Properties store = new java.util.Properties(fieldDefaults);
-        if (!pathValue.isBlank()) { store.setProperty("value", pathValue); }
-        String data = store.getProperty("value");
-        org.yaml.snakeyaml.LoaderOptions loaderOptions = new org.yaml.snakeyaml.LoaderOptions();
-        loaderOptions.setTagInspector(tag -> true);
-        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(loaderOptions));
-        Object obj = yaml.load(data);
-        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/channels/reconcile", "/channels/reconcile/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void reconcileChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String heading = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = java.util.Arrays.stream(heading.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getHeader("X-Scale");
+        if (sideRequested != null) {
+            double noticeBatch;
+            try { noticeBatch = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException handlerFault) { response.sendError(400); return; }
+            String notice = String.valueOf(noticeBatch);
+            response.setHeader("X-Scale", notice);
+        }
+        record ChronicleRecord(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String item) {}
+        jakarta.validation.Validator field = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!field.validate(new ChronicleRecord(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        request.getSession().setAttribute("displayName", data);
+        String detailGroup = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + detailGroup.length() + "}");
     }
 }

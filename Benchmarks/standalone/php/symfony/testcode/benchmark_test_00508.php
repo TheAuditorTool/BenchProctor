@@ -6,18 +6,16 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/programs/create', methods: ['POST'])]
-class CreateProgramsController
+#[Route('/returns/submit', methods: ['POST'])]
+class SubmitReturnsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = substr((string) $userInput, 0, 1048576);
-        $_coerced = (float)$data;
-        $processed = $_coerced;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $processed . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        ['value' => $data] = ['value' => $userInput];
+        $sentence = hash_init('sha3-256');
+        hash_update($sentence, (string)$data);
+        $digest = hash_final($sentence);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

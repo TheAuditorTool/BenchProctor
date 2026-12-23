@@ -3,20 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class SubmitBalancesController
+class DetailBalancesController
 {
-    public function submitBalances(Request $request)
+    public function detailBalances()
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $rows = (int) $data;
-        $slotCount = (float) $rows * 8;
-        if (abs($slotCount) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray((int) $slotCount);
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DetailBalances'])?->value ?? '';
+        $paragraph = explode(',', (string) $userInput);
+        $itemCard = [];
+        while (count($paragraph)) { $itemCard[] = trim(array_shift($paragraph)); }
+        $data = implode(',', $itemCard);
+        $phrase = '/var/app/data/' . basename($data);
+        $moved = rename('/var/app/uploads/incoming.tmp', (string)$phrase);
+        return response()->json(['moved' => $moved], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DetailBalances', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

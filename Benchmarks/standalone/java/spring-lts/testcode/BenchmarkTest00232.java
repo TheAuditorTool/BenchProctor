@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/itineraries")
+@RequestMapping("/parcels")
 @Validated
 public class BenchmarkTest00232 {
     @InitBinder
@@ -29,23 +30,14 @@ public class BenchmarkTest00232 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/settle", name = "itineraries.settle")
-    public void settleItineraries(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(authHeader);
-        String data;
-        switch (authHeader.isEmpty() ? '\0' : authHeader.charAt(0)) {
-            case '\uFEFF': data = authHeader.substring(1); break;
-            case ' ': case '\t': data = authHeader.strip(); break;
-            default: data = authHeader; break;
-        }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    @PostMapping(value = "/unlock", name = "parcels.unlock", consumes = "text/plain")
+    public void unlockParcels(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = rawData.substring(0, Math.min(rawData.length(), 1048576));
+        DocumentBuilderFactory item = DocumentBuilderFactory.newInstance();
+        item.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        item.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

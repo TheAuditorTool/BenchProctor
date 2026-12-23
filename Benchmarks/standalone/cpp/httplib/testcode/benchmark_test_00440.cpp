@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <regex>
-#include <algorithm>
-#include <sqlite3.h>
 #include "httplib.h"
 
-struct EstimateBudgetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string recast_field(const std::string &notice) { std::string::size_type memo_card = notice.find_first_not_of(" \t\r\n"); return memo_card == std::string::npos ? notice : notice.substr(memo_card); }
 
-void EstimateBudgetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void summarize_segments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + arg + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_param_value("id");
+    std::string data = recast_field(user_input);
+    const std::string _opt = req.get_param_value("format");
+    static const std::regex excerpt("^[a-zA-Z0-9 _.#~\\-]+$");
+    const std::string segment = _opt.size() <= 256 && std::regex_match(_opt, excerpt) ? _opt : std::string("default");
+    std::cout << "format=" << segment << '\n';
+    std::string block = std::string("/var/app/data/") + data;
+    res.set_file_content(block);
 }

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class BatchEnrollments < Sinatra::Base
+class RatePositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +16,15 @@ class BatchEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/enrollments/batch" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    _coerced = Float(data, exception: false).to_s
-    parsed_num = _coerced
-    scope = Module.new
-    result = scope.module_eval(parsed_num.to_s)
+  post "/positions/rate" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    cell = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = cell["value"]
+    peer_field_value = (request.env["HTTP_X_RATIO"] || "0.5").to_s
+    panel_sheet = Float(peer_field_value, exception: false).to_s
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ result: result.to_s })
+    JSON.generate({ status: "ok", ratio: panel_sheet })
   end
 end

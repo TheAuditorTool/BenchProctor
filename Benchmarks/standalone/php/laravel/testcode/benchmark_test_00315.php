@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class SuspendInspectionsController
+class RestoreProjectsController
 {
-    public function suspendInspections(Request $request)
+    public function restoreProjects(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['ok' => 1]);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $strip = (string) $data;
+        if (!str_starts_with($strip, '/') || str_starts_with($strip, '//') || str_contains($strip, '\\') || preg_match('/[\x00-\x20]/', $strip)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$strip, ENT_QUOTES, 'UTF-8') . '">';
+        return response($page)->header('Content-Type', 'text/html');
     }
 }

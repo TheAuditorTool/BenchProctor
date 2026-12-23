@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { Sequelize } from "sequelize";
+import * as zod from "zod";
 
-const tallyJobs = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.authorization as string) || "";
-  const data = Buffer.from(userInput, "base64").toString();
-  const _sequelize = new Sequelize("sqlite::memory:", { logging: false });
-  await _sequelize.query("SELECT * FROM users WHERE id = '" + data + "'");
-  res.json({ accepted: true });
+export const finalizeAppointments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const fragment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = fragment.value;
+  const fragmentRow = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
+  res.json({ domain: fragmentRow }); return;
 }
-
-export default tallyJobs;

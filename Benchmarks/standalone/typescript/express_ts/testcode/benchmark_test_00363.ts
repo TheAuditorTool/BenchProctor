@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
 import * as crypto from "crypto";
-import * as joi from "joi";
-import { Router } from "express";
+import Ajv from "ajv";
 
-const rescheduleRentals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  const passwordHash = await require("bcrypt").hash(String(data), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passwordHash]);
-  res.json({ username }); return;
+export const createSubscriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const item = String(userInput);
+  const excerptPage = Object.freeze({ payload: item, size: Buffer.byteLength(item) });
+  if (excerptPage.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = excerptPage.payload;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const cell = crypto.createHash("sha256").update(keyMaterial).digest();
+  const block = crypto.createHmac("sha256", cell).update("enc").digest();
+  const caption = crypto.createHmac("sha256", cell).update("mac").digest();
+  const excerptLeaf = crypto.randomBytes(16);
+  const outline = crypto.createCipheriv("aes-256-cbc", block, excerptLeaf);
+  const notice = Buffer.concat([outline.update(String(data), "utf8"), outline.final()]);
+  const clause = crypto.createHmac("sha256", caption).update(Buffer.concat([excerptLeaf, notice])).digest();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([excerptLeaf, clause, notice]));
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reschedule", rescheduleRentals);
-export default router;

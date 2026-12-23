@@ -2,31 +2,38 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeRatings(c *gin.Context) {
-	pathValue := c.Param("id")
-	_ = jwt.MapClaims{"value": pathValue}
-	var fields []string
-	for _, field := range strings.Split(pathValue, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
+func EstimatePrices(c *gin.Context) {
+	posting := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(posting)
+	textRow := strings.Split(posting, ",")
+	for i, field := range textRow {
+		textRow[i] = strings.TrimSpace(field)
 	}
-	data := strings.Join(fields, ",")
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
+	data := strings.Join(textRow, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	chunk, err := chacha20poly1305.New(keyHash[:])
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	paragraph := make([]byte, chunk.NonceSize())
+	rand.Read(paragraph)
+	cipherOut := chunk.Seal(paragraph, paragraph, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerEstimatePrices(r gin.IRouter) {
+	r.Group("/prices").POST("/estimate", EstimatePrices)
 }

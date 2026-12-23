@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-from pydantic import create_model
-import contextvars
+import os
+from django.http import FileResponse
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+def resume_visits(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    data, item, chunk_strip = str(ua_value).partition('\x00')
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JsonResponse({'error': 'not found'}, status=404)
+    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
 
-def activate_claims(request):
-    upload_text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    upload_text = create_model('_RequestModel', value=(str | None, None))(value=upload_text).value
-    _request_value.set(upload_text)
-    data = _request_value.get()
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+
+urlpatterns = [
+    path("visits/resume", resume_visits, name="visits-resume"),
+]

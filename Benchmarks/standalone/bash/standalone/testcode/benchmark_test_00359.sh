@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_partners() {
-  user_input="$(cat /dev/stdin)"
-  _enum_re='^(asc|desc|name|created)$'
-  if [[ ! "$user_input" =~ $_enum_re ]]; then echo "invalid"; exit 1; fi
-  processed="$user_input"
-  echo "$(date -u +%FT%TZ)" "user action: $processed" >&2
+unlock_prices() {
+  user_input="$QUERY_STRING"
+  printf -v data '%.8192s' "$user_input"
+  excerpt=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1)
+  excerpt="${excerpt:-retail}"
+  notice_column='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$excerpt" =~ $notice_column ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$excerpt" >> /var/app/data/channel_usage.log
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-split_partners "$@"
+unlock_prices "$@"

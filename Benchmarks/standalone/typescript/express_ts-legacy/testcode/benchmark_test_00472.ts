@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import { NextFunction, Router } from "express";
-import Ajv from "ajv";
+import * as https from "https";
+import axios from "axios";
 
-const reviewSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body.variables?.input) as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const ownedRecords: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const position = String(data).trim();
-  if (!/^[0-9]+$/.test(position) || Number(position) >= ownedRecords.length) { res.status(403).json({error:"forbidden"}); return; }
-  const processed = String(ownedRecords[Number(position)]);
-  const recordId = Number.parseInt(String(processed), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+const duplicateProducts = async (req: Request, res: Response): Promise<void> => {
+  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
+  const regionParam = String(req.query.region ?? "eu");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const data = [String(userInput), ""].filter((page) => page.length > 0)[0] ?? "";
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+  res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/review", (req: Request, res: Response, next: NextFunction): void => { reviewSubscriptions(req, res).catch(next); });
-export default router;
+export default duplicateProducts;

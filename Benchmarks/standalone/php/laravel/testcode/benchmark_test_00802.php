@@ -4,14 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeBookingsController
+class ExtendCreditsController
 {
-    public function resumeBookings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->header('Authorization', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $digest = hash('md5', (string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $segment = explode(',', $userInput);
+        $data = implode(' ', $segment);
+        $textLot = new \phpseclib4\Crypt\Blowfish('cbc');
+        $textLot->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $textLot->setIV($iv = random_bytes(8));
+        $ciphertext = $iv . $textLot->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

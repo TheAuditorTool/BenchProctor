@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const holdFacilities = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const pageParam = String(ctx.query.page ?? "1");
-  const _pageSchema = joi.string().pattern(/^[0-9]{1,4}$/).required();
-  const { error: _pageError, value: _pageValue } = _pageSchema.validate(pageParam);
-  if (_pageError) { ctx.status = 400; ctx.body = { error: "invalid page" }; return; }
-  const pageNumber = _pageValue;
-  ctx.set("X-Page", pageNumber);
-  const lines = [];
-  const collect = (line) => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data = lines.join("\n");
-  const _schema = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: _schemaErr, value: _schemaVal } = _schema.validate(data);
-  if (_schemaErr) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const processed = _schemaVal;
-  const cell = String(processed);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const reopenShifts = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const element = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
+  let segmentUnit = "";
+  try { const sample = new URL(String(element)); segmentUnit = sample.protocol + "//" + sample.hostname + ":" + (sample.port || (sample.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(segmentUnit)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Docs", element);
+  const notice = String(userInput);
+  let data;
+  switch (notice.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = notice.normalize('NFC'); break;
+    default: data = notice; break;
+  }
+  const listing = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const topicRow = listing.get(String(data));
+  if (topicRow === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  const axios = require("axios");
+  await axios.head(String(topicRow), { timeout: 5000, maxRedirects: 0 });
+  ctx.body = { ack: true };
 }
 
-module.exports = holdFacilities;
+const router = new Router();
+router.post("/reopen", reopenShifts);
+module.exports = router;

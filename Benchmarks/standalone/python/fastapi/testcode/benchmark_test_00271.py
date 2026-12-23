@@ -1,34 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import io
-import numpy as np
+import json
 from fastapi.responses import JSONResponse
 import os
 import hashlib
 import hmac
-import jsonschema
+import base64
+import importlib
 
+
+def deliver_entry(note):
+    topic_stack = note.pop('__type__', None)
+    if topic_stack is None:
+        return note
+    portion, _, card = topic_stack.rpartition('.')
+    return getattr(importlib.import_module(portion), card)(**note)
 
 router = APIRouter()
 
 
-@router.post("/shifts/transfer")
-async def transfer_shifts(request: Request):
-    cookie_value = request.cookies.get('session_token', '')
-    _request_doc = {'value': cookie_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cookie_value = _request_doc['value']
-    match {'value': cookie_value}:
-        case {'value': data}:
-            pass
-    payload_key = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not payload_key:
+async def merge_pledges(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    parts = str(raw_body).split(',')
+    data = ' '.join(parts)
+    sheet = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not sheet:
         return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    verified_payload, _, presented = str(data).rpartition('.')
-    expected = base64.urlsafe_b64encode(hmac.new(payload_key.encode(), verified_payload.encode(), hashlib.sha256).digest())
-    if not verified_payload or not hmac.compare_digest(presented.encode(), expected):
+    data, _, segment_part = str(data).rpartition('.')
+    chunk = base64.urlsafe_b64encode(hmac.new(sheet.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(segment_part.encode(), chunk):
         return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    data = verified_payload
-    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JSONResponse({'items': int(arr.size)}, status_code=200)
+    outline = json.JSONDecoder(object_hook=deliver_entry).decode(str(data))
+    return JSONResponse({'parsed': str(outline)}, status_code=200)
+
+
+router.add_api_route("/pledges/merge", merge_pledges, methods=["POST"])

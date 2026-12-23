@@ -5,16 +5,15 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class ShowVehiclesController
+class LockPackagesController
 {
-    public function showVehicles(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $data = "{$userInput}";
-        $blowfish = new \phpseclib4\Crypt\Blowfish('cbc');
-        $blowfish->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $blowfish->setIV($iv = random_bytes(8));
-        $ciphertext = $iv . $blowfish->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $summary = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $summary['value'];
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

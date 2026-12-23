@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class AssignReceiptsController
+class PinKitsController
 {
-    public function assignReceipts(Request $request)
+    public function pinKits(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        (new \Symfony\Component\Yaml\Parser())->parse($userInput, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        $data = sprintf('%s', $userInput);
+        logger()->info('action=' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

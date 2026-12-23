@@ -2,18 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <fstream>
-#include <regex>
-#include <algorithm>
+#include <cstring>
 
-void close_coupons(int, char **)
+void notify_carts(int argc, char **argv)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string arg = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << arg << ",exported" << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input;
+    if (FILE *title = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), title)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(title);
+    }
+    std::string::size_type field_record = user_input.size();
+    while (field_record > 0 && (user_input[field_record - 1] == ' ' || user_input[field_record - 1] == '\t')) --field_record;
+    std::string data = user_input.substr(0, field_record);
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), data.c_str());
+    std::puts(_msg);
 }

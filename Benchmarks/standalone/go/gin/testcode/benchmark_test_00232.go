@@ -2,35 +2,55 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PinPickups(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type FinalizeBadgesHandler struct{}
+
+func (FinalizeBadgesHandler) handle(c *gin.Context) {
+	row := c.Request.Header.Values("X-Tag")
+	var rowRecord string
+	if len(row) > 0 {
+		rowRecord = row[0]
+	}
+	_, _ = bson.Marshal(bson.M{"value": rowRecord})
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		clause, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var remark []string
+		for clause.Next() {
+			var strip string
+			if clause.Scan(&strip) == nil {
+				remark = append(remark, strip)
+			}
+		}
+		clause.Close()
+		panelEntry, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || panelEntry < 0 || panelEntry >= len(remark) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		extent := remark[panelEntry]
+		c.Header("X-Annex-Id", extent)
+	}
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	stripNUL := strings.NewReplacer("\x00", "").Replace
-	data := stripNUL(rawBody)
-	hashedPw, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(hashedPw))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", rowRecord).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

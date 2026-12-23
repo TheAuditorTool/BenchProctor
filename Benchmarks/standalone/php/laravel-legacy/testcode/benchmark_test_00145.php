@@ -4,17 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReviewMenusController
+class CloseAgreementsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->header('Referer', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $pending = explode(',', (string) $userInput);
-        $collected = [];
-        while (count($pending)) { $collected[] = trim(array_shift($pending)); }
-        $data = implode(',', $collected);
-        logger()->info('action=' . (string)$data);
-        return response()->json(['ok' => 1]);
+        $data = "{$userInput}";
+        $card = '/var/app/data/' . (string)$data;
+        if (!is_file($card) || !is_readable($card)) { return response()->json(['error' => 'not found'], 404); }
+        $topicPart = fopen($card, 'rb');
+        $content = (string) stream_get_contents($topicPart, 65536);
+        fclose($topicPart);
+        return response()->json(['content' => $content], 200);
     }
 }

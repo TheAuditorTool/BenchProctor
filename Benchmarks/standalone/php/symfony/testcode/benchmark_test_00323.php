@@ -4,26 +4,30 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class PinChannelsController
+class PublishCouponsController
 {
-    #[Route(path: '/channels/pin', name: 'channels_pin', methods: ['POST'])]
-    public function pinChannels(Request $request, Connection $conn)
+    public function publishCoupons(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $letters = str_split($alphabet);
-        for ($i = count($letters) - 1; $i > 0; $i--) {
-            $j = random_int(0, $i);
-            [$letters[$i], $letters[$j]] = [$letters[$j], $letters[$i]];
+        $userInput = $request->headers->get('User-Agent', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_project', $peerOwnedRecord);
         }
-        $token = implode('', array_slice($letters, 0, 24));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $sheet = (array) $request->getSession()->get('owned_records', []);
+        $postingField = trim((string) $data);
+        if (!ctype_digit($postingField) || !array_key_exists((int) $postingField, array_values($sheet))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $snapshot = (string) array_values($sheet)[(int) $postingField];
+        $outline = new \Redis();
+        $outline->connect('cache', 6379);
+        $column = json_decode((string) $outline->get('report:' . (int)$snapshot), true);
+        if (!is_array($column)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $column['body'] ?? ''], 200);
     }
 }

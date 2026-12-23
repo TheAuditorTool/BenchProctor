@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import hmac
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-def split_jobs(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    if field_value:
-        data = field_value
-    else:
-        data = ''
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+def track_reviews(request):
+    requested = request.GET.get('locale', 'en_US')
+    piece = request.META.get('HTTP_USER_AGENT', '')
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    draft_strip = 'json' if str(piece).lstrip().startswith('{') else 'text'
+    match draft_strip:
+        case 'json':
+            data = str(piece).strip()
+        case _:
+            data = str(piece)
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

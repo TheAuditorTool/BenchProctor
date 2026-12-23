@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import { NextFunction, Router } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
+import knex from "knex";
 
-const summarizeSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text: string = String(userInput);
-  const collected: string[] = [];
-  let offset = 0;
-  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
-  const data: string = collected.join('');
-  nodeSerialize.unserialize(data);
+export const mergeContacts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const settlePiece = (page: string): string => page.trim();
+  const data: string = settlePiece(userInput);
+  if (!/^(asc|desc|name|created)/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const panelSlip = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await panelSlip.select("id", "name").from("users").orderByRaw(data);
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/summarize", (req: Request, res: Response, next: NextFunction): void => { summarizeSubscriptions(req, res).catch(next); });
-export default router;

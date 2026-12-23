@@ -2,48 +2,34 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
-	"strings"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockInspections(c *gin.Context) {
-	userID := c.Query("id")
-	var data string
-	switch trimmed := strings.TrimSpace(userID); {
-	case trimmed == "":
-		data = ""
-	case len(trimmed) > 65536:
-		data = trimmed[:65536]
-	default:
-		data = trimmed
+func UnlockDepartments(c *gin.Context) {
+	posting := c.DefaultQuery("sheet", "spring")
+	detailTile := "https://cdn.gocdn.net/catalog/" + url.PathEscape(posting)
+	fragment := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if row, err := fragment.Head(detailTile); err == nil {
+		row.Body.Close()
+		c.Header("X-Sheet-Status", strconv.Itoa(row.StatusCode))
 	}
-	var bufKey [32]byte
-	if _, err := cryptorand.Read(bufKey[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	bufStream, err := chacha20.NewUnauthenticatedCipher(bufKey[:], make([]byte, chacha20.NonceSize))
+	item, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	buf := make([]byte, 32)
-	bufStream.XORKeyStream(buf, buf)
-	resetToken := hex.EncodeToString(buf)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	_ = (&yaml.Node{}).Encode(item)
+	data, _ := url.QueryUnescape(item)
+	stripField, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
-}
-
-func registerUnlockInspections(r gin.IRouter) {
-	r.Group("/inspections").POST("/unlock", UnlockInspections)
+	httputil.NewSingleHostReverseProxy(stripField).ServeHTTP(c.Writer, c.Request)
 }

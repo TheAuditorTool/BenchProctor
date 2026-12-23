@@ -6,25 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-struct c_entry { const char *label; };
+static void gather_piece(char *panel, size_t heading_part, const char *extent) { size_t section = 0; for (; *extent != '\0' && section + 1 < heading_part; ++extent) { if (*extent == '%' && isxdigit((unsigned char)extent[1]) && isxdigit((unsigned char)extent[2])) { char memo[3] = { extent[1], extent[2], '\0' }; panel[section++] = (char)strtol(memo, NULL, 16); extent += 2; } else panel[section++] = *extent == '+' ? ' ' : *extent; } panel[section] = '\0'; }
 
-void reopen_rentals(int argc, char **argv)
+void rate_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char *_name = malloc(strlen(user_input) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, user_input);
-    struct c_entry _entry = { _name };
-    free(_name);
-    printf("%s\n", _entry.label);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    gather_piece(data, sizeof(data), user_input);
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    char *tile_stack = realloc(_p, _keep);
+    if (tile_stack == NULL) { free(_p); return; }
+    fwrite(tile_stack, 1, _keep, stdout);
+    putchar('\n');
+    free(tile_stack);
 }

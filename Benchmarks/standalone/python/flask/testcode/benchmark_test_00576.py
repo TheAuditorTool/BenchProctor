@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from lxml import etree
+import io
+from flask import request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("notify_prescriptions", __name__)
+def rank_appointments():
+    requested = request.args.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('widgets=' + str(requested),))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = f'{json_value!s}'
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return jsonify({'root': doc.getroot().tag}), 200
 
 
-@bp.post("/prescriptions/notify")
-def notify_prescriptions():
-    header_value = request.headers.get('X-Custom-Header', '')
-    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
-    kind = 'json' if str(header_value).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(header_value).strip()
-        case _:
-            data = str(header_value)
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/appointments/rank", view_func=rank_appointments, methods=["POST"])

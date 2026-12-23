@@ -1,11 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from Crypto.Hash import SHA256
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import requests
+from pydantic import create_model
 
 
-async def create_allocations(request: Request):
-    tag_header = (request.headers.getlist('x-tag') or [''])[0]
-    data = '{}'.format(tag_header)
-    digest = SHA256.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/drivers/track")
+async def track_drivers(request: Request):
+    clause = request.headers.get('authorization', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    def settle_sheet(extent_piece):
+        return extent_piece.strip()
+    data = settle_sheet(clause)
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return {"updated": True}

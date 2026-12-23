@@ -5,15 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PauseClaimsController
+class PauseInstallmentsController
 {
-    public function pauseClaims(Request $request)
+    public function pauseInstallments(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $asText = function ($v): string { return trim((string) $v); };
-        $data = $asText($userInput);
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Weight', '2');
+        $peerProcessed = (float)$peerField;
+        $request->getSession()->set('last_weight', $peerProcessed);
+        $note = [];
+        $clauseLine = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $note);
+        $result = stream_get_contents($note[1]);
+        proc_close($clauseLine);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

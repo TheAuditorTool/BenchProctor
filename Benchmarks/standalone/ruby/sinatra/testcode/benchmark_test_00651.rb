@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
+require "shellwords"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CancelTimesheets < Sinatra::Base
+class TallyForecasts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,18 +19,15 @@ class CancelTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = DB[:kv_cache].where(k: "draft:cancel_timesheets").get(:value).to_s
-    data = +""
-    data << user_input.to_s
-    response.set_cookie(:session, { value: data, httponly: true, same_site: :strict })
+  post Mustermann.new("/forecasts/tally") do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |page| page.provided? && page.basic? ? page.username : "" }.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
+    block_strip = Shellwords.escape(peer_field_value)
+    system("logger -t label -- " + block_strip)
+    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post "/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:cancel_timesheets", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ output: output, exit_status: status.exitstatus })
   end
 end

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "open-uri"
+require "active_model"
 
-class ReviewPositionsController < ApplicationController
+class PlanFacilitiesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,16 @@ class ReviewPositionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_positions
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    URI.open(processed, redirect: false).read
-    render json: { status: "ok" }
+  def plan_facilities
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    note = lambda do |draft_lot|
+      draft_lot.to_s.strip
+    end
+    data = note.call(user_input)
+    peer_field_value = (request.headers["X-Region"] || "main").to_s
+    peer_found = User.where(region: peer_field_value).count
+    ActiveRecord::Base.connection.exec_query("SELECT * FROM users WHERE id = ?", "SQL", [ActiveRecord::Relation::QueryAttribute.new(nil, data, ActiveRecord::Type::Value.new)])
+    render json: { status: "ok", region: peer_found }
   end
 end

@@ -6,29 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route('/vouchers/detail', methods: ['POST'])]
-class DetailVouchersController
+#[Route('/articles/reopen', methods: ['POST'])]
+class ReopenArticlesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DetailVouchers']) ?: '';
-        $data = vsprintf('%1$s', [$userInput]);
-        $caption = (string) $request->query->get('caption', '');
-        if ($caption !== '') { return new Response((new \HTMLPurifier())->purify($caption), 200, ['Content-Type' => 'text/html']); }
-        $doc = new \DOMDocument();
-        $doc->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $fragment = $doc->createDocumentFragment();
-        $fragment->appendXML((string)$data);
-        $doc->getElementsByTagName('div')->item(0)->appendChild($fragment);
-        $html = $doc->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DetailVouchers', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $fragment = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $fragment['value'];
+        $peerField = (string) $request->query->get('cancel', '/account');
+        $pieceUnit = (string) $peerField;
+        if (!str_starts_with($pieceUnit, '/') || str_starts_with($pieceUnit, '//') || str_contains($pieceUnit, '\\') || preg_match('/[\x00-\x20]/', $pieceUnit)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $request->getSession()->set('last_cancel', $pieceUnit);
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

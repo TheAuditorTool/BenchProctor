@@ -2,33 +2,24 @@
 package testcode
 
 import (
+	"bytes"
+	"html"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type BatchSegmentsHandler struct{}
-
-func (BatchSegmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	_ = validator.New().Var(userID, "omitempty")
-	data, _ := url.QueryUnescape(userID)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+func TransferTrips(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": section})
+	var segmentExtent bytes.Buffer
+	segmentExtent.WriteString(section)
+	data := segmentExtent.String()
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }
 
-func registerBatchSegments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /segments/batch", BatchSegmentsHandler{})
+func registerTransferTrips(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /trips/transfer", func(w http.ResponseWriter, r *http.Request) { TransferTrips(w, r) })
 }

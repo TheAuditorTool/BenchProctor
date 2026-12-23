@@ -2,22 +2,26 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"io"
 	"net/http"
-	"os/exec"
+	"os"
 	"strings"
-	"time"
-
-	"gopkg.in/yaml.v3"
 )
 
-func ListMemberships(w http.ResponseWriter, r *http.Request) {
-	basicUser, _, _ := r.BasicAuth()
-	_ = (&yaml.Node{}).Encode(basicUser)
-	data := strings.ReplaceAll(basicUser, "\x00", "")
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+func BatchPurchases(w http.ResponseWriter, r *http.Request) {
+	topic, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	slotUnit := string(topic)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", slotUnit)
+	data := relayBuilder.String()
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
